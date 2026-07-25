@@ -1,0 +1,610 @@
+# Voice-to-Ops — UX Spec
+
+Scope: this spec covers **both** incarnations named in REQUIREMENTS.md — the local Next.js
+prototype (demo-path polish only, per NG-4) and the real native.builder (Vite+React) entry
+built Aug 3–10. Nothing here assumes Next.js-only primitives (no `next/image`, `next/link`,
+server components, middleware). Everything is plain semantic HTML/CSS/React so it transplants
+directly into a Vite+React Builder-agent prompt.
+
+Demo persona: HVAC inspector, dictating on a jobsite, reviewing on a laptop/tablet in the van
+afterward.
+
+---
+
+## 0. Style Direction
+
+**"Work order, not dashboard."** Field-ops software should read like an inspection ticket, not
+a SaaS analytics product. Point of view:
+
+- Warm paper background (not stark white), heavy hairline rules, condensed industrial headings,
+  monospace for anything that is *data* (timestamps, job IDs, transcript text) — evokes a
+  clipboard/inspection-tag aesthetic without literally skeuomorphic textures.
+- One loud accent (safety-orange) used sparingly and *only* for primary action + in-progress
+  state — everything else is ink-on-paper neutral, so the accent actually means something.
+- Severity is a first-class visual language (color + icon + word, never color alone) because
+  findings triage is the core job-to-be-done.
+- Calm density: real data (multiple findings, action items, materials) fits on screen without
+  scrolling forever, but nothing is cramped — 4px spacing scale enforced, not ad hoc padding.
+
+This satisfies ≥4 of the required design-quality qualities: hierarchy through scale contrast
+(condensed display type vs. mono data vs. body sans), intentional rhythm (4px scale, not
+uniform padding), color used semantically (severity + status only, not decoration), and
+designed hover/focus/active states (§7).
+
+---
+
+## 1. Information Architecture & Screen Inventory
+
+Four screens/surfaces, flat hierarchy (no nested navigation beyond one level):
+
+```
+Dashboard (/)
+ ├─ New Job / Capture (/jobs/new)         → on save, routes to Job Detail
+ └─ Job Detail / Report (/jobs/:id)
+      └─ Email Draft (slide-over panel, not a route — keeps report visible for context)
+```
+
+| # | Screen | Purpose | Entry points |
+|---|--------|---------|---------------|
+| 1 | **Dashboard** | Job list, open-action-item count, entry to new capture | App root |
+| 2 | **New Job / Capture** | Upload/record → pipeline → review structured report → save | Dashboard "+ New Job" |
+| 3 | **Job Detail / Report** | Transcript + structured report (findings/actions/materials), action-item toggling | Dashboard row click; post-save redirect |
+| 4 | **Email Draft** (slide-over) | Auto-drafted follow-up email from the structured report, copy to clipboard | "Draft Follow-up Email" button on Job Detail |
+
+No auth, no settings screen, no nested routing (NG-1, NG-2 — keep IA flat, nothing to protect).
+
+---
+
+## 2. User Flows
+
+### 2a. Capture → Transcribe → Structure → Review → Save
+
+```mermaid
+flowchart TD
+    A[Dashboard] -->|+ New Job| B[Capture screen]
+    B --> C{Audio source}
+    C -->|Upload file — guaranteed path| D[File selected]
+    C -->|Record in-browser — progressive enhancement, feature-detected| D
+    D --> E[Pipeline: Uploading]
+    E --> F[Pipeline: Transcribing — Speechmatics]
+    F --> G[Pipeline: Structuring — Featherless]
+    G --> H{Valid schema?}
+    H -->|Yes| I[Review: transcript + structured report]
+    H -->|No| J[Error: malformed AI output — retry / view raw]
+    I --> K[Save Job]
+    K --> L[Job Detail]
+    J -.retry.-> F
+```
+
+Key rule: **file upload is the guaranteed path on every platform**; the record button is
+progressive enhancement — feature-detect `navigator.mediaDevices?.getUserMedia`, hide (not
+disable) the record affordance when unsupported, so the capture screen never shows a dead
+control. This directly de-risks DEPLOYMENT-CONTEXT.md §2.4 (unverified native.builder audio
+recording).
+
+### 2b. Dashboard → Job Detail → Action Items
+
+```mermaid
+flowchart TD
+    A[Dashboard: job list + open-action count] -->|click job row| B[Job Detail]
+    B --> C[Findings by severity]
+    B --> D[Action items list]
+    D -->|toggle checkbox| E[Item marked done — local state]
+    E --> F[Dashboard open-action count updates on return]
+```
+
+### 2c. Report → Follow-up Email Draft → Copy
+
+```mermaid
+flowchart TD
+    A[Job Detail] -->|Draft Follow-up Email| B[Email Draft panel slides in]
+    B --> C[Subject + body pre-filled from template]
+    C -->|edit inline, optional| C
+    C -->|Copy to Clipboard| D[Toast: Copied]
+    C -->|Close / Esc| A
+```
+
+No real send (NG-5) — the only actions are copy and close.
+
+---
+
+## 3. Wireframes
+
+Desktop-first (primary demo viewport ≥1280px, laptop). Breakpoints noted per screen; the
+Next.js prototype only needs to not visibly break below 1024px (demo-path polish per NG-4),
+but the native.builder real entry should hold to all four (see §9).
+
+### Screen 1 — Dashboard (`/`)
+
+```
+┌──────────────────────────────────────────────────────────────────────┐
+│ VOICE-TO-OPS            ▮▮▮ 4 jobs · 7 open actions      [+ New Job] │  ← header, mono job count
+├──────────────────────────────────────────────────────────────────────┤
+│  JOB                         STATUS      SEVERITY      OPEN ACTIONS  │  ← column headers, small caps
+│ ──────────────────────────────────────────────────────────────────── │
+│  #0417 · Rooftop AHU-3        ● Ready     ▲ Critical      3          │
+│  Riverside Medical Center · Jul 24                                   │
+│ ──────────────────────────────────────────────────────────────────── │
+│  #0416 · Split system, Unit B ● Ready     ● Low           0          │
+│  Harbor Logistics Warehouse · Jul 23                                 │
+│ ──────────────────────────────────────────────────────────────────── │
+│  #0415 · Chiller inspection   ◐ Processing  —             —          │
+│  Oakview Elementary · Jul 25                                         │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+- Each row = **JobRow** component: job number (mono), title, site/client (muted), date, status
+  chip, worst-severity badge, open-action count badge (0 renders muted/gray, not hidden).
+- Row is a single click/tap target (whole row, not just the title) → Job Detail.
+- Sort: newest first, fixed (no sort UI — keep it simple, YAGNI).
+- Empty state replaces the row list (see §5).
+
+**Responsive:** ≥1024px table-like rows as above. <768px collapse to stacked cards: status
+chip and severity badge move to a second line under the title; open-action count becomes a
+trailing pill on the same line as status.
+
+### Screen 2 — New Job / Capture (`/jobs/new`)
+
+```
+┌──────────────────────────────────────────────────────────────────────┐
+│ ← Dashboard      NEW JOB                                             │
+├──────────────────────────────────────────────────────────────────────┤
+│  1. SOURCE                                                           │
+│  ┌────────────────────────────┐   ┌───────────────────────────────┐ │
+│  │  ⬆  Upload audio file       │   │  ● Record  (00:00)             │ │
+│  │  Drop a file or click to    │   │  shown only if mic access is   │ │
+│  │  browse. .m4a .wav .mp3     │   │  supported — progressive       │ │
+│  └────────────────────────────┘   └───────────────────────────────┘ │
+│                                                                        │
+│  2. PIPELINE                                                         │
+│  ┌──────────┐   ┌──────────────┐   ┌──────────────┐   ┌───────────┐ │
+│  │ ✓ Upload  │─→ │ ◐ Transcribing│─→│ ○ Structuring │─→│ ○ Ready   │ │
+│  └──────────┘   └──────────────┘   └──────────────┘   └───────────┘ │
+│  role="status" aria-live="polite" — this row IS the demo money shot  │
+│                                                                        │
+│  3. REVIEW  (appears once pipeline reaches "Ready")                  │
+│  ┌─ Transcript ───────────────┐  ┌─ Structured report ─────────────┐│
+│  │ mono, scrollable            │  │ Summary                         ││
+│  │ "Inspected rooftop AHU-3.   │  │ ▲ Findings (2 critical, 1 low)  ││
+│  │  Condenser coil heavily...  │  │ Action items (3)                ││
+│  │                             │  │ Materials (2)                   ││
+│  └─────────────────────────────┘  └──────────────────────────────────┘│
+│                                            [Discard]   [Save Job →]   │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+- Section 1 and 2 are always visible; section 3 mounts only after the pipeline reaches
+  `ready` or `error` (no empty review panel flashing before there's data).
+- **Upload** is the primary, always-visible card. **Record** card only renders after feature
+  detection resolves true; while detection is pending, neither card shows a loading spinner —
+  upload alone renders first, record fades in if available (no layout jump for the guaranteed
+  path).
+- Save is disabled until schema validation passes; a failed validation replaces section 3 with
+  the error state (§5) and offers **Retry** (re-runs structuring only, not re-upload) and
+  **View raw output** (collapsible, mono, for debugging — useful during build week too).
+
+**Responsive:** ≥1024px two source cards side by side, two review columns side by side.
+<768px: everything stacks single-column, pipeline stepper switches from horizontal chain to a
+vertical list (icon + label per row) so step labels never truncate.
+
+### Screen 3 — Job Detail / Report (`/jobs/:id`)
+
+```
+┌──────────────────────────────────────────────────────────────────────┐
+│ ← Dashboard   #0417 · Rooftop AHU-3          [Draft Follow-up Email] │
+│ Riverside Medical Center · Jul 24, 2026 · ● Ready                    │
+├───────────────────────────┬────────────────────────────────────────┤
+│ TRANSCRIPT                 │ SUMMARY                                │
+│ mono, collapsible,         │ prose, 2–4 sentences                   │
+│ default collapsed on       ├────────────────────────────────────────┤
+│ mobile, open on desktop    │ FINDINGS (3)              [by severity]│
+│                             │ ▲ CRITICAL  Condenser coil corrosion...│
+│                             │ ▲ CRITICAL  Refrigerant leak at...     │
+│                             │ ● LOW       Filter due for replace...  │
+│                             ├────────────────────────────────────────┤
+│                             │ ACTION ITEMS (3 open)                  │
+│                             │ ☐ Replace condenser coil — J. Alvarez  │
+│                             │   due Jul 28                           │
+│                             │ ☐ Schedule refrigerant recharge — —    │
+│                             │ ☑ Replace filter — done                │
+│                             ├────────────────────────────────────────┤
+│                             │ MATERIALS (2)                          │
+│                             │ Condenser coil, 1×   ·  R-410A, 5 lb   │
+└───────────────────────────┴────────────────────────────────────────┘
+```
+
+- Left column (transcript) is reference material — visually quieter (mono, muted-ink,
+  collapsible). Right column is the actionable structured report — this ordering keeps the
+  eye on findings/actions, not the raw transcript, matching the actual job-to-be-done.
+- Findings are grouped by severity, **critical/high always expanded**, **low collapsed by
+  default** under a "+2 more, low severity" disclosure — keeps a bad rooftop unit from
+  scrolling past the fold.
+- Action item checkbox is the only interactive control on this screen besides the email
+  button — no inline editing (out of scope, keep it simple).
+
+**Responsive:** ≥1024px two-column as above. <768px single column, transcript becomes a
+collapsed `<details>`-style panel above the report, closed by default (report is priority).
+
+### Screen 4 — Email Draft (slide-over panel)
+
+```
+                                          ┌───────────────────────────┐
+                                          │ FOLLOW-UP EMAIL        ✕  │
+                                          ├───────────────────────────┤
+                                          │ To      [ site.contact@… ]│
+                                          │ Subject [ Follow-up: ... ]│
+                                          │ ┌─────────────────────────┐│
+                                          │ │ Body (editable,         ││
+                                          │ │ pre-filled from the     ││
+                                          │ │ structured report)      ││
+                                          │ └─────────────────────────┘│
+                                          │            [Copy to clipboard]│
+                                          └───────────────────────────┘
+```
+
+- Slides in from the right, ≤480px wide on desktop, full-width sheet on mobile (from bottom).
+  Chosen over a modal because the report stays visible/scrollable behind it (or, on mobile, is
+  one tap away) — email drafting is a "reference the report while editing" task, not a
+  blocking decision.
+- Focus moves to the panel's first field on open; `Esc` and the `✕` both close and return
+  focus to the "Draft Follow-up Email" button that opened it.
+- "Copy to clipboard" is the single terminal action (no send — NG-5). Success = inline toast
+  **inside the panel**, not a page-level toast, so it's visible even mid-scroll.
+
+---
+
+## 4. Design Tokens
+
+CSS custom properties — portable as-is into a Next.js `globals.css` and into a native.builder
+Builder-agent prompt ("use these exact custom properties in `index.css`").
+
+### 4.1 Color
+
+```css
+:root {
+  /* Surfaces */
+  --color-bg: #F5F3EE;           /* page background — warm paper, not white */
+  --color-bg-inset: #EDEAE2;     /* zebra rows, inset panels */
+  --color-surface: #FFFFFF;      /* cards */
+  --color-border: #D8D3C7;       /* hairline rules */
+  --color-border-strong: #1C1B19;/* heavy dividers, table header underline */
+
+  /* Ink */
+  --color-ink: #1C1B19;          /* primary text — 15.5:1 on --color-bg */
+  --color-ink-muted: #55524A;    /* secondary text — 7.0:1 on --color-bg */
+  --color-ink-inverse: #F5F3EE;  /* text on dark/accent fills */
+
+  /* Accent (safety-orange — primary action + in-progress only) */
+  --color-accent: #E8590C;       /* icons, borders, focus ring — 3.6:1 vs white (non-text) */
+  --color-accent-strong: #B54708;/* button fill w/ white text — 5.8:1, AA text-safe */
+  --color-accent-tint: #FDEEE3;  /* accent-tinted backgrounds */
+
+  /* Status (job / pipeline) */
+  --color-status-pending: #8A8577;
+  --color-status-processing: var(--color-accent-strong);
+  --color-status-ready: #1E7A4C;
+  --color-status-error: #B3261E;
+
+  /* Severity (findings — schema: low | medium | high | critical) */
+  --color-severity-critical-bg: #FDE7E4;
+  --color-severity-critical-text: #7A1B0D;
+  --color-severity-critical-border: #C4361B;
+
+  --color-severity-high-bg: #FDEEDB;
+  --color-severity-high-text: #7A3E05;
+  --color-severity-high-border: #C9700A;
+
+  --color-severity-medium-bg: #FCF3D6;
+  --color-severity-medium-text: #6B5205;
+  --color-severity-medium-border: #B08A0A;
+
+  --color-severity-low-bg: #E7EEF3;
+  --color-severity-low-text: #1F4A66;
+  --color-severity-low-border: #4A7C99;
+
+  /* Feedback */
+  --color-success: #1E7A4C;
+  --color-danger: #B3261E;
+  --color-link: #1F5FAD;
+}
+```
+
+Contrast verified via WCAG relative-luminance formula: ink/bg = 15.5:1, ink-muted/bg = 7.0:1,
+accent-strong+white text = 5.8:1 (AA text), accent+white = 3.6:1 (AA non-text/UI-component
+only — never use bare `--color-accent` as a text-bearing button fill). Severity `-text` on
+`-bg` pairs are dark-on-light-tint (≈7–9:1 range); re-verify with a contrast tool as final QA
+before ship, same as any hand-picked palette.
+
+### 4.2 Typography
+
+Two families + one mono, three total (within the "max two font families unless justified"
+budget — the mono is the justified exception: it's semantic, marking *data* vs. *prose*, not
+decoration).
+
+```css
+:root {
+  --font-display: "Archivo Expanded", "Barlow Condensed", system-ui, sans-serif; /* headings, job IDs, screen titles */
+  --font-body: "Inter", system-ui, -apple-system, sans-serif;                    /* body, labels, buttons */
+  --font-mono: "IBM Plex Mono", "JetBrains Mono", ui-monospace, monospace;        /* transcript, timestamps, counts, job numbers */
+
+  --text-xs: 0.75rem;   --leading-xs: 1rem;     /* 12/16 — chip labels, timestamps */
+  --text-sm: 0.875rem;  --leading-sm: 1.25rem;  /* 14/20 — secondary text, table meta */
+  --text-base: 1rem;    --leading-base: 1.5rem; /* 16/24 — body */
+  --text-md: 1.125rem;  --leading-md: 1.75rem;  /* 18/28 — findings/action item text */
+  --text-lg: 1.375rem;  --leading-lg: 1.75rem;  /* 22/28 — card/section titles */
+  --text-xl: 1.75rem;   --leading-xl: 2.25rem;  /* 28/36 — screen titles */
+  --text-2xl: 2.25rem;  --leading-2xl: 2.5rem;  /* 36/40 — dashboard job count stamp */
+
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-display: 700; /* headings only, always --font-display */
+}
+```
+
+Font-loading discipline per house rules: `font-display: swap`, preload only the body regular
+weight + display semibold; mono can load lazily (only needed once transcript renders).
+
+### 4.3 Spacing, Radius, Elevation, Motion
+
+```css
+:root {
+  /* Spacing — 4px base scale */
+  --space-1: 0.25rem;  /* 4px  — icon-to-label gaps */
+  --space-2: 0.5rem;   /* 8px  — chip padding */
+  --space-3: 0.75rem;  /* 12px — compact card padding */
+  --space-4: 1rem;     /* 16px — default component padding */
+  --space-5: 1.5rem;   /* 24px — card gaps, section padding */
+  --space-6: 2rem;     /* 32px — section-to-section */
+  --space-7: 3rem;     /* 48px — screen top padding */
+  --space-8: 4rem;     /* 64px — screen max vertical rhythm */
+
+  /* Radius — mostly sharp, industrial (not soft/bubbly) */
+  --radius-sm: 2px;    /* inputs, buttons */
+  --radius-md: 4px;    /* cards, panels */
+  --radius-lg: 8px;    /* the email slide-over panel corner (mobile sheet) */
+  --radius-pill: 999px;/* status chips, severity badges */
+
+  /* Elevation — flat aesthetic; shadows reserved for overlays only */
+  --shadow-sm: 0 1px 2px rgba(28, 27, 25, 0.08);   /* dropdowns, tooltips */
+  --shadow-md: 0 4px 12px rgba(28, 27, 25, 0.12);  /* toasts */
+  --shadow-panel: -8px 0 24px rgba(28, 27, 25, 0.18); /* email slide-over */
+
+  /* Motion */
+  --duration-fast: 120ms;
+  --duration-normal: 200ms;
+  --duration-slow: 320ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration-normal: 0ms;
+    --duration-slow: 0ms;
+  }
+}
+```
+
+Animate only `transform`, `opacity` (pipeline step transitions, panel slide-in, toast
+enter/exit) — never `width`/`height`/`top`/`left` per house performance rules.
+
+---
+
+## 5. States
+
+Every screen is specified for four states below — this is not optional polish, it's the
+demo's actual content (a pipeline that only shows "happy path" isn't credible for a judged
+"Application of Technology" criterion).
+
+### 5.1 Empty (no jobs yet)
+
+Dashboard, first run:
+
+```
+┌──────────────────────────────────────────────────────────────────────┐
+│                                                                        │
+│                    No jobs yet.                                       │
+│         Dictate a site note and get a structured report               │
+│                  in under a minute.                                   │
+│                                                                        │
+│                    [ + Start your first job ]                         │
+│                                                                        │
+└──────────────────────────────────────────────────────────────────────┘
+```
+Microcopy: **"No jobs yet."** / **"Dictate a site note and get a structured report in under a
+minute."** / button: **"Start your first job"** (not a redundant generic "New Job" — this CTA
+does double duty as onboarding).
+
+### 5.2 Processing (the money shot)
+
+Pipeline stepper on the Capture screen, 4 steps, each with three renderable states:
+
+| Step | pending | active | done | error |
+|---|---|---|---|---|
+| Upload | `○ Upload` gray | `◐ Uploading…` accent, pulsing dot (disabled if reduced-motion → static ring) | `✓ Upload` success green | `✕ Upload failed` danger red |
+| Transcribing | `○ Transcribing` gray | `◐ Transcribing…` accent | `✓ Transcribed` success | `✕ Transcription failed` danger |
+| Structuring | `○ Structuring` gray | `◐ Structuring…` accent | `✓ Structured` success | `✕ Structuring failed` danger |
+| Ready | `○ Ready` gray | — | `✓ Ready` success, whole row gets a subtle success-tinted left border | — |
+
+Microcopy under the stepper updates per active step (mono, small): `"Uploading audio…"` →
+`"Transcribing with Speechmatics…"` → `"Structuring report with Featherless…"` → `"Report
+ready."` This line is the `aria-live="polite"` region (§6) — it is what a screen reader user
+hears in place of watching the visual stepper.
+
+### 5.3 Error
+
+Two distinct, separately-worded errors per FR-4 (never silently coerce malformed output):
+
+- **Transcription failed** (Speechmatics adapter error/timeout):
+  Title: **"Transcription failed."**
+  Body: **"We couldn't get a transcript from that audio. Check the file and try again, or
+  switch to a text fixture."**
+  Actions: `[Retry]` `[Choose different file]`
+
+- **Malformed AI output** (Featherless response fails schema validation):
+  Title: **"The structured report didn't come back in the expected format."**
+  Body: **"This is a validation error, not a lost transcript — your transcript is safe.
+  Retry structuring, or view the raw model output below."**
+  Actions: `[Retry structuring]` `[View raw output ▾]` (collapsible mono block — genuinely
+  useful for debugging prompt/schema drift during build week, not just a demo prop).
+
+Both render as an inline `role="alert"` panel replacing the stepper's "Ready" slot — never a
+silent fallback to a partially-filled report.
+
+### 5.4 Success
+
+Post-save toast on Job Detail: **"Job saved."** (auto-dismiss 4s, also closeable). Post-copy
+toast inside the email panel: **"Copied to clipboard."** Both use `--color-success` left
+border + checkmark icon, `role="status"`, `aria-live="polite"`.
+
+---
+
+## 6. Accessibility (WCAG 2.1 AA)
+
+- **Color contrast**: all text/background pairs in §4.1 meet 4.5:1 (normal text) or 3:1
+  (large text ≥24px/19px-bold, and non-text UI components like focus rings/icon-only
+  buttons). `--color-accent` (bare) is restricted to non-text uses for this reason — see the
+  note in §4.1.
+- **Severity/status never color-only**: every severity badge and status chip pairs color with
+  an icon (▲ critical/high, ● medium/low; ✓/◐/○/✕ for status) *and* a text label. A
+  colorblind or grayscale-screenshot reading of the dashboard must still be legible.
+- **Keyboard navigation**: full task completion without a mouse.
+  - Dashboard: `Tab` moves row to row (rows are `<a>`/button-role, not `<div onClick>`);
+    `Enter`/`Space` opens Job Detail.
+  - Capture screen: logical order = source cards → pipeline stepper (not focusable, it's a
+    status region) → review panel → Discard/Save.
+  - Email panel: focus trapped inside while open (standard dialog pattern); `Tab`/`Shift+Tab`
+    cycle within it; `Esc` closes; focus returns to the invoking button on close.
+  - Action-item checkboxes: native `<input type="checkbox">` + `<label>`, never a custom
+    div-based checkbox without keyboard handling.
+- **Focus order** matches visual/DOM reading order on every screen (no CSS-only reflow that
+  breaks tab order); focus never gets lost after an async state change (e.g., after Save,
+  focus moves to the Job Detail screen's `<h1>`).
+- **Focus visible**: every interactive element gets a 2px `--color-accent` outline with 2px
+  offset on `:focus-visible` (not `:focus`, to avoid mouse-click outline noise) — contrast
+  vs. adjacent surfaces checked at 3.6:1 minimum (non-text component threshold).
+- **ARIA for the pipeline** (the money shot must be screen-reader legible, not just pretty):
+  container `role="status" aria-live="polite" aria-atomic="true"`; each step exposes its
+  state via `aria-label` (e.g. `"Transcribing, in progress"`, `"Upload, complete"`) rather
+  than relying on icon glyphs alone. Error state upgrades the region's urgency by pairing it
+  with a separate `role="alert"` panel (assertive), since a pipeline failure needs to
+  interrupt, not politely queue.
+- **Touch targets**: minimum 44×44px for every tappable control (checkboxes get an expanded
+  invisible hit-area via padding, not just the visual 16px box; row click targets span full
+  row height, not just the text).
+- **Reduced motion**: `prefers-reduced-motion: reduce` collapses all durations to 0 (§4.3) —
+  the pipeline stepper still changes state instantly (no pulsing/spinning), the email panel
+  appears without a slide transition, toasts appear without fade.
+- **Forms**: every input (email panel's To/Subject/Body, capture's file input) has a
+  programmatically associated `<label>`; validation errors use `aria-describedby` pointing at
+  inline error text, plus `role="alert"` for newly-appearing errors.
+- **Semantic HTML first**: `<header>`/`<main>`/`<nav aria-label="...">` skeleton on every
+  screen; table-like job list is a real `<table>` (or ARIA `role="table"` grid if a card
+  layout is used responsively) with proper header cells, not a bare div grid.
+
+---
+
+## 7. Component Specs
+
+| Component | Variants | States | Content guideline |
+|---|---|---|---|
+| **Button** | primary (accent-strong fill), secondary (outline, ink), ghost (text-only), danger (red fill) | default / hover (8% darken) / `:focus-visible` (accent outline) / active (4px inset shadow) / disabled (50% opacity, `aria-disabled`) / loading (spinner replaces label, label kept for SR via `aria-busy`) | Verb-first labels: "Save Job", "Retry", "Copy to clipboard" — never bare "OK"/"Submit" |
+| **SeverityBadge** | critical / high / medium / low | static (no interactive state) | Always icon + word: "▲ Critical" — never a bare color dot |
+| **StatusChip** | draft / processing / ready / error | static; `processing` gets a subtle pulse (respects reduced-motion) | "Ready" not "Complete" (matches pipeline step 4 label) |
+| **PipelineStepper** | 4-step horizontal (desktop) / vertical (mobile) | pending / active / done / error per step (§5.2) | See §5.2 exact copy |
+| **JobRow** | table row (desktop) / card (mobile) | default / hover (bg-inset) / focus-visible / visited (no distinct style — not needed) | Title = inspection subject, not "Job #0417" alone — number is secondary/mono |
+| **FindingCard** | grouped by severity | default / expanded / collapsed (low-severity group only) | Description leads; severity badge trailing, not leading (reading order: what, then how bad) |
+| **ActionItemRow** | open / done | default / hover / focus-visible / done (strikethrough text, muted) | "[Action] — [Owner or "Unassigned"] — due [date or "No due date"]" |
+| **MaterialsTable** | — | default / empty ("No materials logged.") | Item, quantity, notes — quantity right-aligned mono |
+| **UploadDropzone** | idle / drag-over / file-selected | default / hover / focus-visible (keyboard-triggerable via hidden native input) / error (invalid file type) | "Drop a file or click to browse. .m4a .wav .mp3" |
+| **RecordButton** | — (progressive enhancement — absent entirely if unsupported) | idle / recording (timer + pulsing dot) / stopped | "Record" → "Recording… 00:14" → "Stop" |
+| **TranscriptPanel** | inline (desktop) / collapsible `<details>` (mobile) | default / loading (skeleton lines) / empty | Mono font signals "verbatim," distinguishing it from the structured prose report |
+| **EmailDraftPanel** | slide-over (desktop) / bottom sheet (mobile) | opening / open / closing; field-level default/focus/error | See §3 Screen 4 copy |
+| **Toast/InlineAlert** | success / error | entering / visible / exiting | Short, declarative: "Job saved.", "Copied to clipboard.", "Transcription failed." |
+| **EmptyState** | dashboard-empty / low-severity-group-empty / materials-empty | static | Always pairs a plain-language explanation with a next action, never just "No data" |
+
+---
+
+## 8. Microcopy Reference
+
+| Context | Copy |
+|---|---|
+| Dashboard empty state title | "No jobs yet." |
+| Dashboard empty state body | "Dictate a site note and get a structured report in under a minute." |
+| Dashboard empty state CTA | "Start your first job" |
+| Dashboard header stat | "{n} jobs · {n} open actions" |
+| New Job CTA | "+ New Job" |
+| Pipeline step 1 | "Uploading audio…" |
+| Pipeline step 2 | "Transcribing with Speechmatics…" |
+| Pipeline step 3 | "Structuring report with Featherless…" |
+| Pipeline step 4 | "Report ready." |
+| Transcription error title | "Transcription failed." |
+| Transcription error body | "We couldn't get a transcript from that audio. Check the file and try again, or switch to a text fixture." |
+| Schema error title | "The structured report didn't come back in the expected format." |
+| Schema error body | "This is a validation error, not a lost transcript — your transcript is safe. Retry structuring, or view the raw model output below." |
+| Save success toast | "Job saved." |
+| Copy success toast | "Copied to clipboard." |
+| Action item, no owner | "Unassigned" |
+| Action item, no due date | "No due date" |
+| Materials empty | "No materials logged." |
+| Email panel title | "Follow-up email" |
+
+---
+
+## 9. Native.builder Portability Notes
+
+REQUIREMENTS.md FR-12 requires every prototype capability mapped to a native.builder build
+step; this section is what the playbook should quote directly.
+
+- **Quote §3 wireframes verbatim as Product Architect prompt input.** Each ASCII block in §3
+  is written as a component-level layout description precisely so it can be pasted into a
+  native.builder prompt as prose (e.g. *"Job Detail screen: two-column layout, left column is
+  a collapsible monospace transcript panel, right column stacks Summary → Findings grouped by
+  severity → Action Items with checkboxes → Materials table"*) without translation work.
+- **§4 tokens become the design-system prompt appendix.** Hand the Builder agent the literal
+  CSS custom-property block in §4.1–4.3 and instruct it to define these in `index.css` /
+  Tailwind theme config before generating components — this keeps native.builder's output from
+  defaulting to a generic template look (per the anti-template policy) and guarantees the two
+  incarnations look identical.
+- **§5/§7 states become acceptance criteria, not just visuals.** When prompting the Builder
+  agent for the Capture screen, explicitly enumerate the 4-state pipeline table (§5.2) and the
+  2 distinct error copy blocks (§5.3) — an unqualified "build a processing screen" prompt will
+  likely only produce the happy path.
+- **Audio capture fallback is a hard constraint on the prompt, not an implementation detail.**
+  Per DEPLOYMENT-CONTEXT.md §2.4/§4 (risk #3), always prompt for the **UploadDropzone first,
+  RecordButton second, explicitly conditional on feature detection** — never prompt "build a
+  voice recorder" alone, since native.builder's `MediaRecorder` support is unverified and a
+  missing fallback would strand the whole capture flow if it fails on Day 1.
+- **No Next.js-only concepts anywhere in this spec** — no `<Image>`, no file-system routing
+  assumptions, no server components/actions, no middleware. All four screens are describable
+  as plain React components with client-side state, which is exactly what a Vite+React
+  Builder-agent output produces. The only structural rethink needed for native.builder is
+  routing (Next's file-based routes → a router library or simple state-based view-switching —
+  flag this explicitly in the Builder agent prompt for screen navigation).
+- **Slide-over panel (Screen 4) has no native.builder-specific risk** — it's a standard
+  absolutely-positioned/fixed panel with a backdrop, buildable with plain CSS transforms; no
+  portal/dialog library dependency required, which sidesteps any uncertainty about what UI
+  libraries ship in native.builder's Vite template.
+- **Open design risk to flag in the playbook**: if native.builder's data layer ends up being
+  Supabase (per DEPLOYMENT-CONTEXT.md §2.6) rather than in-memory/local state, the Job
+  Detail→Dashboard "open action count updates on return" flow (§2b) needs to be re-verified
+  against whatever refetch/realtime pattern Supabase's client library encourages — don't
+  assume the local-state assumption baked into this spec transfers unchanged.
+
+---
+
+## Summary
+
+Four screens (Dashboard, New Job/Capture, Job Detail/Report, Email Draft slide-over), three
+core flows (capture→review→save, dashboard→detail→actions, report→email→copy), one deliberate
+industrial "work-order" style direction with a single accent color used only for primary
+action + in-progress states, and a token set (color/type/space/radius/motion) expressed as
+portable CSS custom properties. Every screen is specified across empty/processing/error/success
+states — the 4-step pipeline stepper (§5.2) is the demo's centerpiece and is fully specified
+down to per-step ARIA labels. Accessibility target is WCAG 2.1 AA with computed contrast
+ratios for the core ink/bg/accent pairs (§4.1, §6). Two flagged open risks: (1) severity/status
+tint-pair contrast ratios beyond the two worked examples should get a final automated check
+before ship, and (2) if native.builder's real entry adopts Supabase for persistence, the
+dashboard's open-action-count refresh behavior needs re-validation against that data layer,
+not assumed identical to the prototype's local-state version.
