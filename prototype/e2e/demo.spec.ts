@@ -85,6 +85,31 @@ test("a malformed AI response shows the error panel with a raw-output disclosure
   await expect(page.locator(".capture-screen__raw-output pre")).toBeVisible();
 });
 
+test("transcription-failed panel offers both Retry and Choose different file, and Retry re-attempts the same input", async ({
+  page,
+}) => {
+  let transcribeCalls = 0;
+  await page.route("**/api/transcribe", async (route) => {
+    transcribeCalls += 1;
+    await route.continue();
+  });
+
+  await page.goto("/jobs/new");
+  // An unsupported extension fails the route's MIME/extension allowlist
+  // (see src/app/api/transcribe/route.ts) — a real, deterministic way to
+  // reach `error-transcribe` without a live provider.
+  const buffer = Buffer.from("not actually audio");
+  await page.locator('input[type="file"]').setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer });
+
+  await expect(page.getByRole("heading", { name: "Transcription failed." })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Choose different file" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(page.getByRole("heading", { name: "Transcription failed." })).toBeVisible();
+  expect(transcribeCalls).toBeGreaterThanOrEqual(2);
+});
+
 test("fixture 004 renders three unclear entries and zero findings, never a blank screen", async ({ page }) => {
   await page.getByRole("button", { name: "+ New Job" }).click();
   await page.getByRole("button", { name: /Interrupted, low-information/ }).click();

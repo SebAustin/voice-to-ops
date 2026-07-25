@@ -102,10 +102,6 @@
   background: var(--color-bg-inset);
 }
 
-.job-row__link {
-  display: contents;
-}
-
 .job-row td {
   padding: var(--space-3) var(--space-4);
   vertical-align: top;
@@ -131,8 +127,7 @@
   font-size: var(--text-sm);
 }
 
-.job-row__no-findings,
-.job-row__severity-pending {
+.job-row__no-findings {
   color: var(--color-ink-muted);
   font-size: var(--text-sm);
 }

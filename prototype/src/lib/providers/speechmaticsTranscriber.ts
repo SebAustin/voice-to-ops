@@ -154,10 +154,13 @@ export const speechmaticsTranscriber: Transcriber = {
     }
 
     try {
-      const jobId = await submitJob(env, new Uint8Array(), input.filename, input.mimeType);
+      const jobId = await submitJob(env, input.bytes, input.filename, input.mimeType);
       const result = await runJob(env, jobId);
       logEvent(result.ok ? "pipeline.transcribe.ok" : "pipeline.transcribe.err", { jobId, ms: Date.now() - start });
-      return result;
+      // Submission succeeded even if the job later failed — carry the jobId
+      // on the error so the caller can resume-not-resubmit (§4.7) instead of
+      // re-uploading the audio.
+      return result.ok ? result : { ok: false, error: { ...result.error, jobId } };
     } catch (err) {
       const message = err instanceof Error ? err.message : "Speechmatics submission failed.";
       logEvent("pipeline.transcribe.err", { ms: Date.now() - start });

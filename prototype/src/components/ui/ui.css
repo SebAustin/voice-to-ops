@@ -31,7 +31,7 @@
 }
 
 .btn--primary:hover:not(:disabled) {
-  background: #973a06; /* ~8% darker than --color-accent-strong */
+  background: color-mix(in srgb, var(--color-accent-strong) 92%, black);
 }
 
 .btn--secondary {
@@ -61,7 +61,7 @@
 }
 
 .btn--danger:hover:not(:disabled) {
-  background: #8f1e18;
+  background: color-mix(in srgb, var(--color-danger) 90%, black);
 }
 
 .btn:active:not(:disabled) {

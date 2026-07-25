@@ -127,13 +127,23 @@
   border-radius: var(--radius-sm);
 }
 
+.capture-screen__review {
+  margin-bottom: var(--space-5);
+}
+
 .capture-screen__review-summary {
   display: flex;
   gap: var(--space-4);
   flex-wrap: wrap;
   font-size: var(--text-sm);
   color: var(--color-ink-muted);
-  margin: var(--space-3) 0 var(--space-5);
+  margin: 0 0 var(--space-2);
+}
+
+.capture-screen__severity-breakdown {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--color-ink);
 }
 
 .capture-screen__actions {

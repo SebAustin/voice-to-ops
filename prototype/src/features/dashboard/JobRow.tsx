@@ -9,9 +9,15 @@ import type { Job } from "@/features/jobs/types";
 /**
  * UX-SPEC §7 JobRow — the whole row is a click target; keyboard users reach
  * it via the title link. The zero-findings treatment ("– No findings",
- * `aria-label="No findings recorded"`) is deliberately distinct from a
- * `processing` row's "—" (`aria-label="Severity pending"`) — "we found
- * nothing" and "we haven't looked yet" are opposite claims (Round 3).
+ * `aria-label="No findings recorded"`) intentionally reads "we looked and
+ * found nothing" rather than a blank cell, which would read as "unknown."
+ *
+ * There is deliberately no in-flight/"processing" row rendering here:
+ * `Job` has no processing status and `saveJob` only ever adds a fully-ready
+ * job, so no code path produces a dashboard row awaiting transcription or
+ * structuring — that state is out of scope for this demo (a "Severity
+ * pending" treatment remains documented in UX-SPEC as native.builder-entry
+ * guidance only).
  */
 export function JobRow({ job }: { job: Job }) {
   const router = useRouter();

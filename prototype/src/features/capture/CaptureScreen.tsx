@@ -8,7 +8,9 @@ import { UploadDropzone } from "@/features/capture/UploadDropzone";
 import { useCapturePipeline } from "@/features/capture/useCapturePipeline";
 import { saveJob } from "@/features/jobs/jobStore";
 import type { Job } from "@/features/jobs/types";
+import { TranscriptPanel } from "@/features/report/TranscriptPanel";
 import { FIXTURES } from "@/lib/fixtures";
+import type { Finding } from "@/lib/report/schema";
 import "@/features/capture/capture.css";
 import "@/features/report/report.css";
 
@@ -19,6 +21,17 @@ const DEMO_FIXTURE_IDS = [
   "hvac-004-messy-lowinfo",
 ];
 
+const SEVERITY_ORDER = ["critical", "major", "minor"] as const;
+
+/** "1 critical · 2 major · 2 minor" (UX-SPEC §3 Screen 2) — omits zero counts. */
+function severityBreakdownLabel(findings: Finding[]): string {
+  const counts: Record<Finding["severity"], number> = { critical: 0, major: 0, minor: 0 };
+  for (const finding of findings) counts[finding.severity] += 1;
+  return SEVERITY_ORDER.filter((severity) => counts[severity] > 0)
+    .map((severity) => `${counts[severity]} ${severity}`)
+    .join(" · ");
+}
+
 /**
  * New Job / Capture screen (UX-SPEC §3 Screen 2). Section 1 (source) and 2
  * (pipeline) are always visible; section 3 (review) mounts only once the
@@ -26,7 +39,8 @@ const DEMO_FIXTURE_IDS = [
  */
 export function CaptureScreen() {
   const router = useRouter();
-  const { state, start, startWithFixture, startMalformedDemo, retryStructuring, reset } = useCapturePipeline();
+  const { state, start, startWithFixture, startMalformedDemo, retryStructuring, retryTranscription, reset } =
+    useCapturePipeline();
   const [rawOutputOpen, setRawOutputOpen] = useState(false);
 
   const busy = state.step !== "idle" && state.step !== "ready" && !state.step.startsWith("error");
@@ -50,6 +64,8 @@ export function CaptureScreen() {
     saveJob(job);
     router.push(`/jobs/${job.id}`);
   }
+
+  const severityBreakdown = state.report && state.report.findings.length > 0 ? severityBreakdownLabel(state.report.findings) : "";
 
   return (
     <main className="capture-screen">
@@ -101,6 +117,9 @@ export function CaptureScreen() {
               fixture.
             </p>
             <div className="capture-screen__error-panel__actions">
+              <Button variant="primary" onClick={retryTranscription}>
+                Retry
+              </Button>
               <Button variant="secondary" onClick={reset}>
                 Choose different file
               </Button>
@@ -137,12 +156,20 @@ export function CaptureScreen() {
       {state.step === "ready" && state.report && state.transcript && (
         <section className="capture-screen__section">
           <h2 className="capture-screen__section-title">3. Review</h2>
-          <p className="capture-screen__review-summary">
-            <span>Findings {state.report.findings.length}</span>
-            <span>Action items {state.report.actionItems.length}</span>
-            <span>Materials {state.report.materials.length}</span>
-            <span>Unclear {state.report.unclear.length}</span>
-          </p>
+          <div className="report-view capture-screen__review">
+            <div className="report-view__transcript">
+              <TranscriptPanel transcript={state.transcript} />
+            </div>
+            <div className="report-view__report">
+              <p className="capture-screen__review-summary">
+                <span>Findings {state.report.findings.length}</span>
+                <span>Action items {state.report.actionItems.length}</span>
+                <span>Materials {state.report.materials.length}</span>
+                <span>Unclear {state.report.unclear.length}</span>
+              </p>
+              {severityBreakdown && <p className="capture-screen__severity-breakdown">{severityBreakdown}</p>}
+            </div>
+          </div>
           <div className="capture-screen__actions">
             <Button variant="secondary" onClick={reset}>
               Discard

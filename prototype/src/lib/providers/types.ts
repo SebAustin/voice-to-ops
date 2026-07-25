@@ -40,6 +40,9 @@ export interface PipelineError {
   rawText?: string;
   issues?: string[];
   retryable?: boolean;
+  /** Set when a Speechmatics job was already submitted before the failure — lets the
+   * caller resume by id instead of resubmitting the audio (PLAN.md §4.7). */
+  jobId?: string;
 }
 
 export type WarningCode =

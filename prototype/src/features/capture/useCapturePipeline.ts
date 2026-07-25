@@ -24,6 +24,10 @@ interface PipelineState {
   step: PipelineStep;
   fixtureId?: string;
   filename?: string;
+  /** Retained so `retryTranscription` can resend the same bytes without re-prompting the user. */
+  file?: File;
+  /** Set once a live Speechmatics submission succeeds — enables resume-not-resubmit retries (PLAN §4.7). */
+  jobId?: string;
   transcript?: string;
   report?: StructuredReport;
   warnings: Warning[];
@@ -32,10 +36,10 @@ interface PipelineState {
 }
 
 type Action =
-  | { type: "START"; filename: string }
+  | { type: "START"; filename: string; file?: File }
   | { type: "TRANSCRIBE_START"; fixtureId: string }
-  | { type: "TRANSCRIBE_OK"; transcript: string }
-  | { type: "TRANSCRIBE_ERR"; message: string }
+  | { type: "TRANSCRIBE_OK"; transcript: string; jobId?: string }
+  | { type: "TRANSCRIBE_ERR"; message: string; jobId?: string }
   | { type: "STRUCTURE_START" }
   | { type: "STRUCTURE_OK"; report: StructuredReport; warnings: Warning[] }
   | { type: "STRUCTURE_ERR"; message: string; rawOutput?: string }
@@ -46,13 +50,13 @@ const initialState: PipelineState = { step: "idle", warnings: [] };
 function reducer(state: PipelineState, action: Action): PipelineState {
   switch (action.type) {
     case "START":
-      return { step: "uploading", filename: action.filename, warnings: [] };
+      return { step: "uploading", filename: action.filename, file: action.file, warnings: [] };
     case "TRANSCRIBE_START":
       return { ...state, step: "transcribing", fixtureId: action.fixtureId };
     case "TRANSCRIBE_OK":
-      return { ...state, step: "structuring", transcript: action.transcript };
+      return { ...state, step: "structuring", transcript: action.transcript, jobId: action.jobId ?? state.jobId };
     case "TRANSCRIBE_ERR":
-      return { ...state, step: "error-transcribe", errorMessage: action.message };
+      return { ...state, step: "error-transcribe", errorMessage: action.message, jobId: action.jobId ?? state.jobId };
     case "STRUCTURE_START":
       return { ...state, step: "structuring" };
     case "STRUCTURE_OK":
@@ -90,7 +94,13 @@ async function fileToBase64(file: File): Promise<string> {
   return btoa(binary);
 }
 
-async function postJson<T>(url: string, body: unknown): Promise<{ ok: true; value: T } | { ok: false; error: { message: string; rawText?: string } }> {
+interface TranscribeErrorShape {
+  message: string;
+  rawText?: string;
+  jobId?: string;
+}
+
+async function postJson<T>(url: string, body: unknown): Promise<{ ok: true; value: T } | { ok: false; error: TranscribeErrorShape }> {
   const response = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -98,7 +108,10 @@ async function postJson<T>(url: string, body: unknown): Promise<{ ok: true; valu
   });
   const json = await response.json();
   if (json.ok) return { ok: true, value: json.value as T };
-  return { ok: false, error: { message: json.error?.message ?? "Request failed.", rawText: json.error?.rawText } };
+  return {
+    ok: false,
+    error: { message: json.error?.message ?? "Request failed.", rawText: json.error?.rawText, jobId: json.error?.jobId },
+  };
 }
 
 export function useCapturePipeline() {
@@ -119,22 +132,22 @@ export function useCapturePipeline() {
 
   const start = useCallback(
     async (file: File) => {
-      dispatch({ type: "START", filename: file.name });
+      dispatch({ type: "START", filename: file.name, file });
       const fixtureId = inferFixtureIdFromFilename(file.name);
       dispatch({ type: "TRANSCRIBE_START", fixtureId });
 
       const audioBase64 = await fileToBase64(file);
-      const result = await postJson<{ transcript: string }>("/api/transcribe", {
+      const result = await postJson<{ transcript: string; jobId?: string }>("/api/transcribe", {
         kind: "audio",
         filename: file.name,
         mimeType: file.type || "audio/wav",
         audioBase64,
       });
       if (!result.ok) {
-        dispatch({ type: "TRANSCRIBE_ERR", message: result.error.message });
+        dispatch({ type: "TRANSCRIBE_ERR", message: result.error.message, jobId: result.error.jobId });
         return;
       }
-      dispatch({ type: "TRANSCRIBE_OK", transcript: result.value.transcript });
+      dispatch({ type: "TRANSCRIBE_OK", transcript: result.value.transcript, jobId: result.value.jobId });
       await runStructuring(result.value.transcript, fixtureId);
     },
     [runStructuring],
@@ -162,6 +175,40 @@ export function useCapturePipeline() {
   }, [runStructuring, state.transcript, state.fixtureId]);
 
   /**
+   * UX-SPEC §5.3 — the transcription-failed panel offers both [Retry] and
+   * [Choose different file]; this is [Retry]. In live mode, once a
+   * Speechmatics job was already submitted (`state.jobId` set), this
+   * resumes that job instead of resubmitting the audio (PLAN.md §4.7 — a
+   * resubmit would double-bill a job that may have already finished). In
+   * mock mode `jobId` is never set, so this simply re-runs the same input.
+   */
+  const retryTranscription = useCallback(async () => {
+    if (state.jobId) {
+      dispatch({ type: "TRANSCRIBE_START", fixtureId: state.fixtureId ?? "" });
+      const result = await postJson<{ transcript: string; jobId?: string }>("/api/transcribe", {
+        kind: "resume",
+        jobId: state.jobId,
+      });
+      if (!result.ok) {
+        dispatch({ type: "TRANSCRIBE_ERR", message: result.error.message, jobId: result.error.jobId ?? state.jobId });
+        return;
+      }
+      dispatch({ type: "TRANSCRIBE_OK", transcript: result.value.transcript, jobId: result.value.jobId });
+      await runStructuring(result.value.transcript, state.fixtureId);
+      return;
+    }
+
+    if (state.file) {
+      await start(state.file);
+      return;
+    }
+
+    if (state.fixtureId) {
+      await startWithFixture(state.fixtureId);
+    }
+  }, [state.jobId, state.file, state.fixtureId, start, startWithFixture, runStructuring]);
+
+  /**
    * Dev/demo-only path: exercises the real malformed-output error panel
    * (`src/lib/report/__fixtures__/malformed`) through the actual
    * `/api/structure` route, with no live model required. There is no real
@@ -182,5 +229,5 @@ export function useCapturePipeline() {
 
   const reset = useCallback(() => dispatch({ type: "RESET" }), []);
 
-  return { state, start, startWithFixture, startMalformedDemo, retryStructuring, reset };
+  return { state, start, startWithFixture, startMalformedDemo, retryStructuring, retryTranscription, reset };
 }
