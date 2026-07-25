@@ -1,0 +1,23 @@
+# Dependencies & build output
+node_modules/
+.next/
+out/
+dist/
+coverage/
+
+# Environment & secrets — never commit real keys
+.env
+.env.local
+.env.*.local
+
+# Test artifacts
+playwright-report/
+test-results/
+
+# Local tooling & OS noise
+.remember/
+.claude/
+.vscode/
+.DS_Store
+*.log
+*.tsbuildinfo
