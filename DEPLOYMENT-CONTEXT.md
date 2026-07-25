@@ -8,6 +8,12 @@ Legend: **VERIFIED** = confirmed by fetching official docs/source content in thi
 **ASSUMED** = reasonable inference, not confirmed. **OPEN QUESTION** = must verify during
 build week, do not assume.
 
+> **Reconciled 2026-07-25 with `PLAN.md` §2 (probe log) and §4.6 (env contract).** Two things
+> in §1.2 were stale and have been corrected here: the `FEATHERLESS_MODEL` default (was the
+> 8B — an 8B will not hold the `AI-QUALITY.md` schema) and the single-`MOCK_MODE` switch (FR-9
+> requires per-provider mode vars). `PLAN.md` §4.6 is the authoritative env contract; this
+> section now matches it.
+
 ---
 
 ## 1. Environment A — Local Prototype (now, pre-hackathon)
@@ -18,7 +24,8 @@ all. Not deployed anywhere; runs on a developer machine only.
 
 ### 1.1 Runtime
 
-- Node.js + Next.js dev server (`next dev`), local only.
+- Node.js + Next.js dev server (`next dev`), local only. Next.js pinned to `^16.2.11`
+  (Active LTS as of the July 2026 security release; see `PLAN.md` P8).
 - **No hosting/deploy target for this phase.** No Vercel, no Docker, no public URL. This is
   explicitly out of scope until the native.builder build week — do not provision or deploy it.
 - Working directory has a space in its path (`AI Factory`) — any local scripts/tooling must
@@ -31,33 +38,46 @@ in mock mode with this env file present but unpopulated:
 
 ```bash
 # --- Provider mode ---
-# When true, both Speechmatics and Featherless calls are served by local mocks/fixtures.
-# Default true until real keys/credits are issued.
+# Global default. When true, both Speechmatics and Featherless calls are served by local
+# mocks/fixtures. Per-provider vars below OVERRIDE this; absent everything, mock wins.
 MOCK_MODE=true
 
 # --- Speechmatics (speech-to-text) ---
-# Batch transcription API key. Leave blank while MOCK_MODE=true.
-SPEECHMATICS_API_KEY=
-# Optional: override default API base if a region-specific endpoint is required.
+SPEECHMATICS_MODE=                 # mock | live — overrides MOCK_MODE for this provider
+SPEECHMATICS_API_KEY=              # required only when the effective mode is live
 SPEECHMATICS_API_URL=https://asr.api.speechmatics.com/v2
 
 # --- Featherless (OpenAI-compatible open-model inference) ---
+FEATHERLESS_MODE=                  # mock | live — overrides MOCK_MODE for this provider
 FEATHERLESS_API_KEY=
 FEATHERLESS_API_URL=https://api.featherless.ai/v1
-FEATHERLESS_MODEL=meta-llama/Meta-Llama-3.1-8B-Instruct  # placeholder, confirm at build time
+# Verified present in the public model catalogue (PLAN.md P1). Do NOT downgrade to an 8B:
+# it will not hold the AI-QUALITY.md schema reliably. Pre-agreed fallback: Qwen/Qwen3-32B.
+FEATHERLESS_MODEL=meta-llama/Llama-3.3-70B-Instruct
+
+# --- Guards ---
+# Hard cap on model calls per dev session — protects the $25 Featherless credit from a
+# render loop. A single structuring request costs at most 2 calls (initial + one repair).
+MAX_LLM_CALLS_PER_SESSION=25
 
 # --- App ---
 NEXT_PUBLIC_APP_NAME=Voice-to-Ops
-# Node env, standard Next.js convention
 NODE_ENV=development
 ```
 
 Rules:
 - `.env.example` is committed with empty/placeholder values only; `.env.local` (gitignored)
   holds any real values later and is never committed.
-- All provider calls go through a thin adapter (`lib/speechToText.ts`, `lib/llm.ts` or
-  equivalent) so swapping mock ↔ real implementation is a single conditional on `MOCK_MODE`,
-  not scattered `if` checks.
+- **No `NEXT_PUBLIC_*` variable ever holds a key.** Keys are read server-side only.
+- Mode precedence is exactly: per-provider var → `MOCK_MODE` → mock. Parsed and validated
+  once by `src/lib/config/env.ts`, which fails fast with a readable message (e.g.
+  "FEATHERLESS_MODE=live requires FEATHERLESS_API_KEY").
+- All provider calls go through a thin adapter behind an interface, with the mode read in
+  exactly one place (`src/lib/providers/factory.ts`) so swapping mock ↔ real is a config flip,
+  not scattered `if` checks (FR-9, SC-5).
+- **No `EMAIL_POLISH` var in the prototype.** The optional LLM email-polish pass
+  (`AI-QUALITY.md` §2.5) is a build-week experiment only and is not implemented locally; the
+  follow-up email is always the deterministic template (`PLAN.md` §1.1).
 
 ### 1.3 Mock-mode substitution
 
@@ -65,14 +85,18 @@ Rules:
   keyed by a mock "uploaded file" id or by picking from a short list in a dev-only UI. No
   actual audio decoding required for the prototype; a fake upload control is enough to
   exercise the UI flow.
-- **Featherless mock**: a deterministic function that takes a transcript string and returns a
-  fixed-shape structured report (typed report object + action items array) without calling any
-  LLM — either hardcoded per fixture or a trivial rule-based extraction, so the dashboard and
-  email-draft views have real-shaped data to render against.
-- Both adapters should log clearly (`[MOCK] Speechmatics call skipped`, etc.) so it is obvious
+- **Featherless mock**: returns the fixture's `gold` report **byte-identically**, with no
+  transformation. It must *not* attempt rule-based extraction — a mock that "sort of"
+  structures text gives false confidence and diverges from the gold the evals grade against
+  (`AI-QUALITY.md` §4.5). For an unknown transcript it returns a fixed `no-match` report and
+  logs `[MOCK] no fixture matched`.
+- Both adapters log clearly (`[MOCK] Speechmatics call skipped`, etc.) so it is obvious
   during the local demo that no real API traffic is happening.
 - This lets the whole pipeline (upload → transcript → structured report → dashboard → email
   draft) be built and demoed locally with zero external dependencies and zero cost.
+- **Caveat, stated so nobody forgets it:** because mock output *is* the gold, every eval gate
+  passes trivially in mock mode. A mock-mode green run says nothing about model quality — see
+  `PLAN.md` RK-6 and the mutant-based grader validation in M4.
 
 ### 1.4 Explicitly out of scope for this phase
 
@@ -125,21 +149,27 @@ there's no standalone published page for them yet.
   (database)**, **AI/ML API**, **OpenRouter (bring your own LLM key)**, and **GitHub (repo
   sync)** as the available integrations. No generic "connect any REST API + store a server-side
   secret" integration is documented anywhere we found.
+- **VERIFIED (Supabase side, `PLAN.md` P9)**: Supabase Edge Functions are server-side Deno with
+  a first-class secret store (`supabase secrets set`, read via env in the function) and control
+  their own CORS response headers. Legacy `anon`/`service_role` keys are deprecated end-2026 in
+  favour of `sb_publishable_…` / `sb_secret_…`; only the publishable key may reach a browser.
+  **This is why the Supabase-integration Edge-Function proxy is the primary secrets strategy in
+  `PLAN.md` §5.1** — it is the one confirmed integration that also happens to solve both the
+  key-exposure and the CORS problem in a single move.
+- **VERIFIED (Speechmatics side, `PLAN.md` P5)**: Speechmatics officially supports
+  **short-lived JWT temporary keys** minted server-side from the long-lived API key
+  (`ttl` 60–3600 s) precisely so browser clients never hold the real key. Documented for the
+  *realtime WebSocket* path; whether batch `/v2/jobs` accepts a JWT is **OPEN QUESTION V2**.
+  Featherless has **no** equivalent browser-auth mechanism that we could find — so Featherless
+  must be proxied even if Speechmatics need not be.
 - **OPEN QUESTION**: How (or whether) a native.builder-generated app can store an arbitrary
-  third-party API key (e.g. `SPEECHMATICS_API_KEY`, `FEATHERLESS_API_KEY`) server-side and call
-  it without exposing the key in client-side bundle code. The formal docs have no page for
-  `environment-variables`, `secrets`, or `api` (all 404'd). Since output apps are Vite+React
-  (client-rendered) and the FAQ says backend-only services are out of scope, there is a real
-  risk that any non-BYOK third-party API call has to be made **from the browser**, which would
-  expose the key client-side and likely hit **CORS** for both Speechmatics and Featherless.
-  **Must verify during build week** — ask in the native.builder Discord
-  (`discord.gg/uP2TQVtkRj`) or test directly: create a scratch project, ask the Builder agent
-  to "call an external REST API with a server-stored secret" and observe what it produces
-  (does it proxy through Supabase Edge Functions? a serverless function layer we haven't seen
-  documented? or does it just inline `fetch` with the key in client code?).
-- **OPEN QUESTION**: Whether Supabase integration (the one confirmed database integration)
-  exposes Edge Functions / server-side compute that could act as a proxy for Speechmatics and
-  Featherless calls, keeping keys off the client. Not covered in the docs pages fetched.
+  third-party API key server-side and call it without exposing the key in client-side bundle
+  code. The formal docs have no page for `environment-variables`, `secrets`, or `api` (all
+  404'd). Since output apps are Vite+React (client-rendered) and the FAQ says backend-only
+  services are out of scope, there is a real risk that any non-BYOK third-party API call has to
+  be made **from the browser**, which would expose the key client-side and likely hit **CORS**.
+  **Must verify during build week** — `PLAN.md` §5.3 V1–V3, with the Discord
+  (`discord.gg/uP2TQVtkRj`) as the escalation channel.
 
 ### 2.4 Audio upload/recording — UNVERIFIED / OPEN QUESTION
 
@@ -149,27 +179,25 @@ there's no standalone published page for them yet.
 - **OPEN QUESTION**: Whether the Builder agent can reliably generate a working in-browser audio
   recorder (`getUserMedia`/`MediaRecorder`) inside the generated Vite+React app, and whether a
   plain `<input type="file" accept="audio/*">` upload path works cleanly as a fallback. Test
-  early in build week — this is a critical-path capability for the product.
+  early in build week (`PLAN.md` §5.3 V4) — this is a critical-path capability, and the UX spec
+  already makes upload the guaranteed path and recording progressive enhancement.
 
 ### 2.5 External API calls (Speechmatics, Featherless) — OPEN QUESTION
 
 - Speechmatics batch transcription and Featherless chat completions are both standard REST
-  APIs designed to be called server-side (Speechmatics for file upload + polling; Featherless
-  is OpenAI-compatible, typically called with a bearer token that should not sit in client JS).
-- Given §2.3's findings, the safe working assumption until proven otherwise is: **treat
-  native.builder apps as client-only** for planning purposes, and confirm during build week
-  whether a proxy/back-end mechanism exists (Supabase Edge Functions, or an undocumented
-  serverless layer) before deciding whether Speechmatics/Featherless calls can be made safely.
-  If no such mechanism exists, the fallback plan is calling the APIs directly from the browser
-  with the risk of (a) exposing the API key in the shipped bundle and (b) CORS rejection from
-  Speechmatics/Featherless if their APIs don't allow browser-origin requests — both must be
-  checked against each provider's own docs/support during build week, not assumed.
+  APIs designed to be called server-side (Speechmatics is a submit → poll → fetch job flow;
+  Featherless is OpenAI-compatible, called with a bearer token that should not sit in client JS).
+- Given §2.3's findings, the working assumption is: **treat native.builder apps as client-only**
+  for planning purposes, route both providers through Supabase Edge Functions (`PLAN.md` §5.1),
+  and confirm on Day 1. If no proxy mechanism exists, `PLAN.md` §5.2 defines the ranked fallback
+  ladder (Speechmatics JWT → direct browser call with an explicitly-exposed, promo-funded,
+  rotated-after-judging key → pre-computed pipeline), so no single failure can sink the demo.
 
 ### 2.6 Data storage / auth — PARTIALLY VERIFIED
 
 - **VERIFIED**: Supabase is a documented Integration (per tutorial) usable for persistence,
   e.g. "Add Supabase persistence so tasks survive page reloads" — Builder agent generates
-  schema + client setup; requires a Supabase project URL + anon key supplied by the user.
+  schema + client setup; requires a Supabase project URL + publishable key supplied by the user.
 - No dedicated native.builder auth feature found in the fetched docs (login/session handling
   would presumably ride on whatever Supabase Auth or a hand-rolled solution the Builder agent
   generates). **OPEN QUESTION** for the dashboard's "who can see this" needs, if any.
@@ -185,7 +213,7 @@ there's no standalone published page for them yet.
 
 ### 2.8 Credits — VERIFIED
 
-- Free plan: 50 one-time credits, 1 project, 2 workspace members, standard models only, rate
+- Free plan: 50 one-time credits, **1 project**, 2 workspace members, standard models only, rate
   limits 80 msgs/hr and 400/day. No monthly renewal.
 - Paid tiers (Builder $20/mo/100cr, Pro $50/mo/400cr, Business $200/mo/2000cr, Scale
   $700/mo/10000cr) add more projects/members/premium models/custom domains/staged deploys.
@@ -194,6 +222,11 @@ there's no standalone published page for them yet.
   tier, but premium models and heavy iteration could burn through 50 credits fast; plan
   prompts deliberately (see native.builder's own "Prompting best practices" doc: build
   incrementally, one fix per prompt, use Product Architect before Builder to avoid rework).
+- **Consequence of the 1-project Free limit**: there is no free "scratch project" for Day-1
+  capability tests — verification prompts consume the same project and the same 50 credits as
+  the entry. `PLAN.md` §5.3 therefore runs V1–V4 inside the real entry project and carries an
+  explicit credit budget; the $20 Builder plan is an explicit pre-Aug-3 decision, not an
+  in-flight surprise.
 
 ### 2.9 What we could NOT verify
 
@@ -223,7 +256,9 @@ there's no standalone published page for them yet.
   week can exhaust the $25 Featherless and $50 Speechmatics allotments quickly if testing
   loops aren't rate-limited (e.g., don't re-transcribe the same test file on every UI tweak;
   cache transcripts, or fall back to mock mode for UI-only iteration and switch to live only
-  for the final integration checkpoints).
+  for the final integration checkpoints). Note the actual arithmetic is reassuring on the
+  Featherless side — ~$0.0015 per structuring call means the $25 credit is ~16,000 calls
+  (`AI-QUALITY.md` §5.3) — so the real exposure is a runaway loop, not normal testing.
 
 ---
 
@@ -231,24 +266,29 @@ there's no standalone published page for them yet.
 
 | # | Risk | Likely impact | Mitigation / fallback |
 |---|------|----------------|------------------------|
-| 1 | native.builder apps are client-only (Vite+React, "backend-only services out of scope" per FAQ); no confirmed way to keep `SPEECHMATICS_API_KEY`/`FEATHERLESS_API_KEY` server-side | API keys exposed in shipped JS bundle | Verify Supabase Edge Functions (or any proxy layer) day 1 of build week; if none exists, scope keys as narrowly as partner terms allow, rotate after the event, and treat the public URL as inherently sharing the key — flag this to the team explicitly before publishing |
-| 2 | Speechmatics/Featherless APIs may reject direct browser-origin calls (CORS) | Transcription/inference calls fail silently or with opaque network errors | Test a bare `fetch()` call to each API from a deployed native.builder preview URL early; if blocked, look for an official CORS-friendly endpoint or a documented proxy option from each provider |
-| 3 | No confirmed in-browser audio recording capability in native.builder-generated apps | Can't capture voice notes directly from mic | Fall back to file upload (`<input type="file" accept="audio/*">`) for recorded audio (e.g. voice memos exported from phone), which sidesteps `MediaRecorder` reliability entirely |
-| 4 | Partner credit exhaustion ($25 Featherless / $50 Speechmatics) during iterative build-week testing | Runs out of real-API testing budget before demo/judging | Default to mock mode for all UI/UX iteration; reserve real API calls for scripted, minimal integration-verification passes and the final demo rehearsal |
-| 5 | native.builder Free-tier credit/rate limits (50 one-time credits, 80 msgs/hr, 400/day) could throttle a team mid-build | Lost building time during the 1-week window | Confirm plan tier before the event starts; if staying Free, front-load Product-Architect scoping (cheap) and batch Builder-agent prompts to avoid rework-driven regenerations |
+| 1 | native.builder apps are client-only (Vite+React, "backend-only services out of scope" per FAQ); no confirmed way to keep `SPEECHMATICS_API_KEY`/`FEATHERLESS_API_KEY` server-side | API keys exposed in shipped JS bundle | Supabase Edge Function proxy is the primary design (`PLAN.md` §5.1), verified Day 1 (V1). If none exists: Speechmatics temporary JWT where possible; otherwise a promo-funded, narrowest-scope key, rotated immediately after judging, with the exposure written down in `INTEGRATIONS.md` — never presented as the production design |
+| 2 | Speechmatics/Featherless APIs may reject direct browser-origin calls (CORS) | Transcription/inference calls fail silently or with opaque network errors | Test a bare `fetch()` from a published preview origin on Day 1 (V3). Edge Functions set their own CORS headers, which is why the proxy solves this too |
+| 3 | No confirmed in-browser audio recording capability in native.builder-generated apps | Can't capture voice notes directly from mic | Fall back to file upload (`<input type="file" accept="audio/*">`), which sidesteps `MediaRecorder` entirely. The UX spec already makes upload the guaranteed path (V4) |
+| 4 | Partner credit exhaustion ($25 Featherless / $50 Speechmatics) during iterative build-week testing | Runs out of real-API testing budget before demo/judging | Default to mock mode for all UI/UX iteration; reserve real API calls for scripted integration checkpoints and the final rehearsal; per-session call cap in code; never resubmit a Speechmatics job that is already running — resume polling it |
+| 5 | native.builder Free-tier limits (50 one-time credits, **1 project**, 80 msgs/hr, 400/day) throttle the build *or* leave no room for capability tests | Lost building time; Day-1 verification competing with build for the same credits | Decide the plan tier **before** Aug 3 (`PLAN.md` §5.3 pre-condition); run V1–V4 inside the real project with a written credit budget; front-load cheap Product-Architect scoping and batch Builder prompts |
 | 6 | Promo codes TBA — unknown redemption flow/timing | Team may be blocked waiting on codes right at event start | Have the mock-mode prototype fully functional so early build-week hours aren't blocked on external credit activation |
-| 7 | No documented native.builder auth/session feature | Dashboard/report data may be effectively public once published | If access control matters for the demo, evaluate Supabase Auth (via the confirmed Supabase integration) rather than assuming a built-in mechanism |
+| 7 | No documented native.builder auth/session feature | Dashboard/report data may be effectively public once published | Out of scope for this product (NG-1); if access control matters for the demo, evaluate Supabase Auth via the confirmed Supabase integration rather than assuming a built-in mechanism |
 
 ---
 
 ## 5. Summary of what to verify first during build week (Aug 3)
 
-1. Can a native.builder app make a server-side (not client-exposed) call to an external REST
-   API? (Supabase Edge Functions or otherwise.)
-2. Does Speechmatics' batch transcription API accept direct browser-origin requests, or does
-   it require a server-side call?
-3. Does Featherless' OpenAI-compatible endpoint accept direct browser-origin requests?
+Sequenced, timeboxed and each with a written fallback in `PLAN.md` §5.3 (V1–V6):
+
+1. Can a native.builder app call a Supabase Edge Function (server-side secret + own CORS)? (V1)
+2. Does Speechmatics batch `/v2/jobs` accept a temporary JWT, or only the long-lived key —
+   and is there a job-cancel/delete endpoint so an abandoned job doesn't burn credit? (V2)
+3. Do Speechmatics and Featherless accept direct browser-origin requests? (V3)
 4. Can the Builder agent generate a working in-browser audio recorder, or is file upload the
-   only reliable path?
-5. When/how are the Speechmatics ($50) and Featherless ($25) promo codes delivered and
-   redeemed?
+   only reliable path? (V4)
+5. Can the account **publish a publicly-reachable URL** (checked in an incognito window)? (V5)
+6. When/how are the Speechmatics ($50) and Featherless ($25) promo codes delivered and
+   redeemed? (V6)
+
+Plus one decision that must be made **before** Aug 3, not during: Free tier (50 credits,
+1 project) or the $20 Builder plan. See `PLAN.md` §5.3.

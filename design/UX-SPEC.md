@@ -9,6 +9,13 @@ directly into a Vite+React Builder-agent prompt.
 Demo persona: HVAC inspector, dictating on a jobsite, reviewing on a laptop/tablet in the van
 afterward.
 
+> **Contract note (2026-07-25, PLAN.md ADR-0).** The report schema is `design/AI-QUALITY.md`
+> §1.2/§1.7. Severity has **three** values — `critical` / `major` / `minor`. Action items have
+> **no owner** and **no absolute due date**; they carry a required `dueWindow` enum. Findings
+> carry a required `category` and a required verbatim `evidence` span. The report carries a
+> required `unclear[]` array. This document has been reconciled to that contract throughout;
+> anything here that still says otherwise is a bug in this file.
+
 ---
 
 ## 0. Style Direction
@@ -48,7 +55,7 @@ Dashboard (/)
 |---|--------|---------|---------------|
 | 1 | **Dashboard** | Job list, open-action-item count, entry to new capture | App root |
 | 2 | **New Job / Capture** | Upload/record → pipeline → review structured report → save | Dashboard "+ New Job" |
-| 3 | **Job Detail / Report** | Transcript + structured report (findings/actions/materials), action-item toggling | Dashboard row click; post-save redirect |
+| 3 | **Job Detail / Report** | Transcript + structured report (findings/actions/materials/unclear), action-item toggling | Dashboard row click; post-save redirect |
 | 4 | **Email Draft** (slide-over) | Auto-drafted follow-up email from the structured report, copy to clipboard | "Draft Follow-up Email" button on Job Detail |
 
 No auth, no settings screen, no nested routing (NG-1, NG-2 — keep IA flat, nothing to protect).
@@ -73,7 +80,7 @@ flowchart TD
     H -->|No| J[Error: malformed AI output — retry / view raw]
     I --> K[Save Job]
     K --> L[Job Detail]
-    J -.retry.-> F
+    J -.retry structuring only.-> G
 ```
 
 Key rule: **file upload is the guaranteed path on every platform**; the record button is
@@ -81,6 +88,10 @@ progressive enhancement — feature-detect `navigator.mediaDevices?.getUserMedia
 disable) the record affordance when unsupported, so the capture screen never shows a dead
 control. This directly de-risks DEPLOYMENT-CONTEXT.md §2.4 (unverified native.builder audio
 recording).
+
+Second key rule: **retry re-runs structuring only.** A transcription that already succeeded is
+never re-submitted — the transcript (and, in live mode, the Speechmatics job id) is held so a
+retry costs one model call, not a second transcription. See PLAN.md §4.4/§4.7.
 
 ### 2b. Dashboard → Job Detail → Action Items
 
@@ -104,7 +115,9 @@ flowchart TD
     C -->|Close / Esc| A
 ```
 
-No real send (NG-5) — the only actions are copy and close.
+No real send (NG-5) — the only actions are copy and close. The body is rendered by a
+deterministic template (`AI-QUALITY.md` §2.5); the optional LLM polish pass is **not built in
+the prototype** (PLAN.md §1.1) and is a build-week experiment only.
 
 ---
 
@@ -125,7 +138,7 @@ but the native.builder real entry should hold to all four (see §9).
 │  #0417 · Rooftop AHU-3        ● Ready     ▲ Critical      3          │
 │  Riverside Medical Center · Jul 24                                   │
 │ ──────────────────────────────────────────────────────────────────── │
-│  #0416 · Split system, Unit B ● Ready     ● Low           0          │
+│  #0416 · Split system, Unit B ● Ready     ● Minor         0          │
 │  Harbor Logistics Warehouse · Jul 23                                 │
 │ ──────────────────────────────────────────────────────────────────── │
 │  #0415 · Chiller inspection   ◐ Processing  —             —          │
@@ -137,7 +150,9 @@ but the native.builder real entry should hold to all four (see §9).
   chip, worst-severity badge, open-action count badge (0 renders muted/gray, not hidden).
 - Row is a single click/tap target (whole row, not just the title) → Job Detail.
 - Sort: newest first, fixed (no sort UI — keep it simple, YAGNI).
-- Empty state replaces the row list (see §5).
+- Empty state replaces the row list (see §5.1). **The dashboard starts genuinely empty** — demo
+  data is loaded only by the explicit "Load demo jobs" action in the empty state, never
+  auto-seeded, so the empty state is a reachable, demonstrable screen rather than dead code.
 
 **Responsive:** ≥1024px table-like rows as above. <768px collapse to stacked cards: status
 chip and severity badge move to a second line under the title; open-action count becomes a
@@ -165,9 +180,9 @@ trailing pill on the same line as status.
 │  3. REVIEW  (appears once pipeline reaches "Ready")                  │
 │  ┌─ Transcript ───────────────┐  ┌─ Structured report ─────────────┐│
 │  │ mono, scrollable            │  │ Summary                         ││
-│  │ "Inspected rooftop AHU-3.   │  │ ▲ Findings (2 critical, 1 low)  ││
-│  │  Condenser coil heavily...  │  │ Action items (3)                ││
-│  │                             │  │ Materials (2)                   ││
+│  │ "Okay so this is the        │  │ ▲ Findings (1 critical, 2 major)││
+│  │  Tuesday call at the...     │  │ Action items (6)                ││
+│  │                             │  │ Materials (3) · Unclear (0)     ││
 │  └─────────────────────────────┘  └──────────────────────────────────┘│
 │                                            [Discard]   [Save Job →]   │
 └──────────────────────────────────────────────────────────────────────┘
@@ -180,8 +195,9 @@ trailing pill on the same line as status.
   upload alone renders first, record fades in if available (no layout jump for the guaranteed
   path).
 - Save is disabled until schema validation passes; a failed validation replaces section 3 with
-  the error state (§5) and offers **Retry** (re-runs structuring only, not re-upload) and
-  **View raw output** (collapsible, mono, for debugging — useful during build week too).
+  the error state (§5.3) and offers **Retry structuring** (re-runs structuring only, not
+  re-upload and not re-transcription) and **View raw output** (collapsible, mono, for debugging
+  — useful during build week too).
 
 **Responsive:** ≥1024px two source cards side by side, two review columns side by side.
 <768px: everything stacks single-column, pipeline stepper switches from horizontal chain to a
@@ -197,28 +213,55 @@ vertical list (icon + label per row) so step labels never truncate.
 │ TRANSCRIPT                 │ SUMMARY                                │
 │ mono, collapsible,         │ prose, 2–4 sentences                   │
 │ default collapsed on       ├────────────────────────────────────────┤
-│ mobile, open on desktop    │ FINDINGS (3)              [by severity]│
-│                             │ ▲ CRITICAL  Condenser coil corrosion...│
-│                             │ ▲ CRITICAL  Refrigerant leak at...     │
-│                             │ ● LOW       Filter due for replace...  │
+│ mobile, open on desktop    │ FINDINGS (5)              [by severity]│
+│                             │ ▲ CRITICAL   safety                    │
+│                             │   Cracked primary heat exchanger cell… │
+│                             │   ❝There's a crack in the heat…❞       │
+│                             │ ▲ MAJOR      mechanical                │
+│                             │   Inducer motor dry bearing noise…     │
+│                             │   ❝making a noise I don't love…❞       │
+│                             │ ▲ MAJOR      water_drainage            │
+│                             │   Condensate line partially blocked…   │
+│                             │ ▸ +2 more, minor severity              │
 │                             ├────────────────────────────────────────┤
-│                             │ ACTION ITEMS (3 open)                  │
-│                             │ ☐ Replace condenser coil — J. Alvarez  │
-│                             │   due Jul 28                           │
-│                             │ ☐ Schedule refrigerant recharge — —    │
-│                             │ ☑ Replace filter — done                │
+│                             │ ACTION ITEMS (6 open)                  │
+│                             │ ☐ Replace the cracked heat exchanger…  │
+│                             │   ⏱ Immediate                          │
+│                             │ ☐ Send the customer a quote…           │
+│                             │   ⏱ Within 24 hours                    │
+│                             │ ☑ Flush the condensate line — done     │
 │                             ├────────────────────────────────────────┤
-│                             │ MATERIALS (2)                          │
-│                             │ Condenser coil, 1×   ·  R-410A, 5 lb   │
+│                             │ MATERIALS (3)                          │
+│                             │ Heat exchanger assembly        1 each  │
+│                             │ Flame sensor                           │
+│                             │ Condensate trap fitting        2 each  │
+│                             ├────────────────────────────────────────┤
+│                             │ NOT DETERMINED ON THIS VISIT (2)       │
+│                             │ · Refrigerant leak location was not…   │
+│                             │ · Economizer condition is unknown…     │
 └───────────────────────────┴────────────────────────────────────────┘
 ```
 
 - Left column (transcript) is reference material — visually quieter (mono, muted-ink,
   collapsible). Right column is the actionable structured report — this ordering keeps the
   eye on findings/actions, not the raw transcript, matching the actual job-to-be-done.
-- Findings are grouped by severity, **critical/high always expanded**, **low collapsed by
-  default** under a "+2 more, low severity" disclosure — keeps a bad rooftop unit from
+- Findings are grouped by severity, **critical and major always expanded**, **minor collapsed
+  by default** under a "+2 more, minor severity" disclosure — keeps a bad rooftop unit from
   scrolling past the fold.
+- **Every finding shows its `category`** as a small mono chip beside the severity badge
+  (`safety`, `electrical`, `refrigerant`, `airflow`, `mechanical`, `controls`,
+  `water_drainage`, `structural`, `other`) and its **`evidence` span** as a quoted, muted mono
+  line under the description. The evidence quote is the visible proof the report is grounded in
+  what was actually said — it is a headline feature, not a debug affordance, and it is the
+  thing a judge should notice.
+- **Action items show `dueWindow`** as a labelled chip (§8 label table), never an invented
+  date. There is no owner — assignment is a dispatcher action that does not exist in this
+  scope, and the model is not permitted to guess one.
+- **"NOT DETERMINED ON THIS VISIT"** renders `unclear[]`. It renders **even when empty**
+  (muted "Nothing outstanding.") because its presence is what tells a reader the model was
+  *asked* to admit ignorance. On a low-information report (fixture `hvac-004`: zero findings,
+  zero materials, three unclear entries) this section carries the entire screen, so it must
+  render with the same visual weight as Findings, never as a footnote.
 - Action item checkbox is the only interactive control on this screen besides the email
   button — no inline editing (out of scope, keep it simple).
 
@@ -236,7 +279,7 @@ collapsed `<details>`-style panel above the report, closed by default (report is
                                           │ ┌─────────────────────────┐│
                                           │ │ Body (editable,         ││
                                           │ │ pre-filled from the     ││
-                                          │ │ structured report)      ││
+                                          │ │ deterministic template) ││
                                           │ └─────────────────────────┘│
                                           │            [Copy to clipboard]│
                                           └───────────────────────────┘
@@ -285,22 +328,18 @@ Builder-agent prompt ("use these exact custom properties in `index.css`").
   --color-status-ready: #1E7A4C;
   --color-status-error: #B3261E;
 
-  /* Severity (findings — schema: low | medium | high | critical) */
+  /* Severity (findings — schema enum is exactly: critical | major | minor) */
   --color-severity-critical-bg: #FDE7E4;
   --color-severity-critical-text: #7A1B0D;
   --color-severity-critical-border: #C4361B;
 
-  --color-severity-high-bg: #FDEEDB;
-  --color-severity-high-text: #7A3E05;
-  --color-severity-high-border: #C9700A;
+  --color-severity-major-bg: #FDEEDB;
+  --color-severity-major-text: #7A3E05;
+  --color-severity-major-border: #C9700A;
 
-  --color-severity-medium-bg: #FCF3D6;
-  --color-severity-medium-text: #6B5205;
-  --color-severity-medium-border: #B08A0A;
-
-  --color-severity-low-bg: #E7EEF3;
-  --color-severity-low-text: #1F4A66;
-  --color-severity-low-border: #4A7C99;
+  --color-severity-minor-bg: #E7EEF3;
+  --color-severity-minor-text: #1F4A66;
+  --color-severity-minor-border: #4A7C99;
 
   /* Feedback */
   --color-success: #1E7A4C;
@@ -308,6 +347,11 @@ Builder-agent prompt ("use these exact custom properties in `index.css`").
   --color-link: #1F5FAD;
 }
 ```
+
+**Three severity triples, matching the three-value enum exactly.** A fourth triple would be
+dead CSS. (`major` reuses the amber values previously labelled `high`; `minor` reuses the blue
+values previously labelled `low`; the yellow `medium` triple was deleted when the enum narrowed
+— see PLAN.md ADR-0.)
 
 Contrast verified via WCAG relative-luminance formula: ink/bg = 15.5:1, ink-muted/bg = 7.0:1,
 accent-strong+white text = 5.8:1 (AA text), accent+white = 3.6:1 (AA non-text/UI-component
@@ -342,8 +386,20 @@ decoration).
 }
 ```
 
-Font-loading discipline per house rules: `font-display: swap`, preload only the body regular
-weight + display semibold; mono can load lazily (only needed once transcript renders).
+**Font loading differs by incarnation, deliberately:**
+
+- **Local prototype — no webfonts at all.** The named families stay first in each stack, so a
+  developer who happens to have them installed sees the intended design, but nothing is ever
+  fetched *or* self-hosted; in practice the prototype resolves to `system-ui` / `ui-monospace`.
+  Rationale: the prototype's hard gate is **zero network calls** (NFR-2), and self-hosting
+  `.woff2` subsets is an hour of setup producing artifacts nobody carries into build week;
+  NG-4 exempts the prototype from the production typography bar. **Consequence to accept:** the
+  local demo looks less distinctive than the real entry, so demo-video screenshots must come
+  from the native.builder entry, not the prototype.
+- **native.builder entry — load the real families.** `font-display: swap`; preload only the
+  body regular weight and display semibold; mono loads lazily (it is only needed once a
+  transcript renders). This is where the typographic point of view has to actually land,
+  because this is what judges see.
 
 ### 4.3 Spacing, Radius, Elevation, Motion
 
@@ -393,13 +449,14 @@ enter/exit) — never `width`/`height`/`top`/`left` per house performance rules.
 
 ## 5. States
 
-Every screen is specified for four states below — this is not optional polish, it's the
-demo's actual content (a pipeline that only shows "happy path" isn't credible for a judged
+Every screen is specified for the states below — this is not optional polish, it's the demo's
+actual content (a pipeline that only shows "happy path" isn't credible for a judged
 "Application of Technology" criterion).
 
 ### 5.1 Empty (no jobs yet)
 
-Dashboard, first run:
+Dashboard, first run. **This is the genuine first-run state** — the job store starts empty and
+is never auto-seeded, so this screen is always reachable and is asserted by the E2E smoke.
 
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
@@ -409,16 +466,21 @@ Dashboard, first run:
 │                  in under a minute.                                   │
 │                                                                        │
 │                    [ + Start your first job ]                         │
+│                        Load demo jobs                                 │
 │                                                                        │
 └──────────────────────────────────────────────────────────────────────┘
 ```
+
 Microcopy: **"No jobs yet."** / **"Dictate a site note and get a structured report in under a
-minute."** / button: **"Start your first job"** (not a redundant generic "New Job" — this CTA
-does double duty as onboarding).
+minute."** / primary button: **"Start your first job"** (not a redundant generic "New Job" —
+this CTA does double duty as onboarding) / secondary ghost link: **"Load demo jobs"**, which
+seeds the four fixture jobs on demand. **"Reset demo data"** (header overflow, shown only on a
+non-empty dashboard) clears the store back to genuinely empty and returns to this screen — so
+the demo is re-runnable from a true zero state in one click.
 
 ### 5.2 Processing (the money shot)
 
-Pipeline stepper on the Capture screen, 4 steps, each with three renderable states:
+Pipeline stepper on the Capture screen, 4 steps, each with four renderable states:
 
 | Step | pending | active | done | error |
 |---|---|---|---|---|
@@ -432,6 +494,12 @@ Microcopy under the stepper updates per active step (mono, small): `"Uploading a
 ready."` This line is the `aria-live="polite"` region (§6) — it is what a screen reader user
 hears in place of watching the visual stepper.
 
+Because structuring p50 is >10 s (`AI-QUALITY.md` §5.3), the stepper shows **determinate step
+progress**, never a bare spinner, and the structuring step additionally shows an elapsed-seconds
+counter in mono after 8 s so a long call reads as "working", not "hung". If a retry fires, the
+step label becomes `"Structuring… (retrying)"` so the extra wait is explained rather than
+mysterious.
+
 ### 5.3 Error
 
 Two distinct, separately-worded errors per FR-4 (never silently coerce malformed output):
@@ -442,7 +510,7 @@ Two distinct, separately-worded errors per FR-4 (never silently coerce malformed
   switch to a text fixture."**
   Actions: `[Retry]` `[Choose different file]`
 
-- **Malformed AI output** (Featherless response fails schema validation):
+- **Malformed AI output** (Featherless response fails schema validation twice):
   Title: **"The structured report didn't come back in the expected format."**
   Body: **"This is a validation error, not a lost transcript — your transcript is safe.
   Retry structuring, or view the raw model output below."**
@@ -451,6 +519,17 @@ Two distinct, separately-worded errors per FR-4 (never silently coerce malformed
 
 Both render as an inline `role="alert"` panel replacing the stepper's "Ready" slot — never a
 silent fallback to a partially-filled report.
+
+### 5.3b Warning (report renders, but flagged)
+
+A third, quieter state that must not be confused with the two errors: the report validated but
+a grounding check failed (`AI-QUALITY.md` O-7/O-8), or output PII was redacted (O-10), or a
+`dueWindow` was auto-corrected (O-9). The report renders normally, plus:
+
+- per-finding **"Unverified quote"** badge (outline, `--color-status-error`, never a fill),
+- report-level banner **"Some findings could not be matched to the transcript."**,
+- corrected due windows carry a small `⚠` with the tooltip/`aria-label` "Adjusted to match the
+  severity rule."
 
 ### 5.4 Success
 
@@ -467,8 +546,10 @@ border + checkmark icon, `role="status"`, `aria-live="polite"`.
   buttons). `--color-accent` (bare) is restricted to non-text uses for this reason — see the
   note in §4.1.
 - **Severity/status never color-only**: every severity badge and status chip pairs color with
-  an icon (▲ critical/high, ● medium/low; ✓/◐/○/✕ for status) *and* a text label. A
-  colorblind or grayscale-screenshot reading of the dashboard must still be legible.
+  an icon (▲ critical, ▲ major, ● minor) *and* the severity word. Critical and major share the
+  ▲ glyph deliberately — they are both "attention" classes and are separated by the word and
+  the color, while minor takes ●; no state is ever distinguishable by color alone. Status uses
+  ✓/◐/○/✕. A grayscale screenshot of the dashboard must still be fully legible.
 - **Keyboard navigation**: full task completion without a mouse.
   - Dashboard: `Tab` moves row to row (rows are `<a>`/button-role, not `<div onClick>`);
     `Enter`/`Space` opens Job Detail.
@@ -478,6 +559,8 @@ border + checkmark icon, `role="status"`, `aria-live="polite"`.
     cycle within it; `Esc` closes; focus returns to the invoking button on close.
   - Action-item checkboxes: native `<input type="checkbox">` + `<label>`, never a custom
     div-based checkbox without keyboard handling.
+  - The minor-severity disclosure and the transcript collapse are native `<details>`/`<summary>`
+    or a button with `aria-expanded` — never a click-only div.
 - **Focus order** matches visual/DOM reading order on every screen (no CSS-only reflow that
   breaks tab order); focus never gets lost after an async state change (e.g., after Save,
   focus moves to the Job Detail screen's `<h1>`).
@@ -509,20 +592,21 @@ border + checkmark icon, `role="status"`, `aria-live="polite"`.
 
 | Component | Variants | States | Content guideline |
 |---|---|---|---|
-| **Button** | primary (accent-strong fill), secondary (outline, ink), ghost (text-only), danger (red fill) | default / hover (8% darken) / `:focus-visible` (accent outline) / active (4px inset shadow) / disabled (50% opacity, `aria-disabled`) / loading (spinner replaces label, label kept for SR via `aria-busy`) | Verb-first labels: "Save Job", "Retry", "Copy to clipboard" — never bare "OK"/"Submit" |
-| **SeverityBadge** | critical / high / medium / low | static (no interactive state) | Always icon + word: "▲ Critical" — never a bare color dot |
+| **Button** | primary (accent-strong fill), secondary (outline, ink), ghost (text-only), danger (red fill) | default / hover (8% darken) / `:focus-visible` (accent outline) / active (4px inset shadow) / disabled (50% opacity, `aria-disabled`) / loading (spinner replaces label, label kept for SR via `aria-busy`) | Verb-first labels: "Save Job", "Retry structuring", "Copy to clipboard" — never bare "OK"/"Submit" |
+| **SeverityBadge** | **critical / major / minor — exactly three, one per enum value** | static (no interactive state) | Always icon + word: "▲ Critical" — never a bare color dot |
+| **CategoryChip** | one per `Finding.category` value (9) | static | Mono, lowercase, muted — it is metadata, not a headline. Renders the raw enum value (`water_drainage`) so it matches the schema a judge may be shown alongside |
+| **EvidenceQuote** | — | static / truncated over 200 chars with "show full quote" | `❝{evidence}❞` in muted mono beneath the finding description. This is the grounding proof; never hide it behind a toggle |
 | **StatusChip** | draft / processing / ready / error | static; `processing` gets a subtle pulse (respects reduced-motion) | "Ready" not "Complete" (matches pipeline step 4 label) |
-| **PipelineStepper** | 4-step horizontal (desktop) / vertical (mobile) | pending / active / done / error per step (§5.2) | See §5.2 exact copy |
+| **PipelineStepper** | 4-step horizontal (desktop) / vertical (mobile) | pending / active / done / error per step (§5.2) | See §5.2 exact copy; elapsed counter after 8 s on the structuring step; "(retrying)" suffix on retry |
 | **JobRow** | table row (desktop) / card (mobile) | default / hover (bg-inset) / focus-visible / visited (no distinct style — not needed) | Title = inspection subject, not "Job #0417" alone — number is secondary/mono |
-| **FindingCard** | grouped by severity | default / expanded / collapsed (low-severity group only) | Description leads; severity badge trailing, not leading (reading order: what, then how bad) |
-| **ActionItemRow** | open / done | default / hover / focus-visible / done (strikethrough text, muted) | "[Action] — [Owner or "Unassigned"] — due [date or "No due date"]" |
-| **MaterialsTable** | — | default / empty ("No materials logged.") | Item, quantity, notes — quantity right-aligned mono |
-| **UploadDropzone** | idle / drag-over / file-selected | default / hover / focus-visible (keyboard-triggerable via hidden native input) / error (invalid file type) | "Drop a file or click to browse. .m4a .wav .mp3" |
-| **RecordButton** | — (progressive enhancement — absent entirely if unsupported) | idle / recording (timer + pulsing dot) / stopped | "Record" → "Recording… 00:14" → "Stop" |
+| **FindingCard** | grouped by severity | default / expanded / collapsed (**minor-severity group only**) / unverified-quote warning | Reading order: description (what) → severity badge (how bad) → category chip (what kind) → evidence quote (the proof) |
+| **ActionItemRow** | open / done | default / hover / focus-visible / done (strikethrough text, muted) | "[Imperative action] ⏱ [due-window label]" — **no owner, no absolute date, no empty-state dashes** |
+| **MaterialsTable** | — | default / empty ("No materials logged.") | Item, quantity, unit — quantity right-aligned mono. When `quantity`/`unit` are absent the cells are **blank**, never "—", "0", or "N/A" (mirrors the schema's omit-don't-guess rule) |
+| **UnclearPanel** | — | default / empty ("Nothing outstanding.") | Renders `unclear[]` under "Not determined on this visit". Always present on a report; carries the whole screen on a low-information report |
 | **TranscriptPanel** | inline (desktop) / collapsible `<details>` (mobile) | default / loading (skeleton lines) / empty | Mono font signals "verbatim," distinguishing it from the structured prose report |
 | **EmailDraftPanel** | slide-over (desktop) / bottom sheet (mobile) | opening / open / closing; field-level default/focus/error | See §3 Screen 4 copy |
-| **Toast/InlineAlert** | success / error | entering / visible / exiting | Short, declarative: "Job saved.", "Copied to clipboard.", "Transcription failed." |
-| **EmptyState** | dashboard-empty / low-severity-group-empty / materials-empty | static | Always pairs a plain-language explanation with a next action, never just "No data" |
+| **Toast/InlineAlert** | success / error / warning | entering / visible / exiting | Short, declarative: "Job saved.", "Copied to clipboard.", "Transcription failed." |
+| **EmptyState** | dashboard-empty / findings-empty / materials-empty / unclear-empty | static | Always pairs a plain-language explanation with a next action, never just "No data" |
 
 ---
 
@@ -532,23 +616,39 @@ border + checkmark icon, `role="status"`, `aria-live="polite"`.
 |---|---|
 | Dashboard empty state title | "No jobs yet." |
 | Dashboard empty state body | "Dictate a site note and get a structured report in under a minute." |
-| Dashboard empty state CTA | "Start your first job" |
+| Dashboard empty state primary CTA | "Start your first job" |
+| Dashboard empty state secondary | "Load demo jobs" |
+| Dashboard reset control | "Reset demo data" |
 | Dashboard header stat | "{n} jobs · {n} open actions" |
 | New Job CTA | "+ New Job" |
 | Pipeline step 1 | "Uploading audio…" |
 | Pipeline step 2 | "Transcribing with Speechmatics…" |
 | Pipeline step 3 | "Structuring report with Featherless…" |
+| Pipeline step 3, retry | "Structuring report with Featherless… (retrying)" |
 | Pipeline step 4 | "Report ready." |
 | Transcription error title | "Transcription failed." |
 | Transcription error body | "We couldn't get a transcript from that audio. Check the file and try again, or switch to a text fixture." |
 | Schema error title | "The structured report didn't come back in the expected format." |
 | Schema error body | "This is a validation error, not a lost transcript — your transcript is safe. Retry structuring, or view the raw model output below." |
+| Grounding warning, per finding | "Unverified quote" |
+| Grounding warning, report level | "Some findings could not be matched to the transcript." |
+| Due-window auto-correction | "Adjusted to match the severity rule." |
 | Save success toast | "Job saved." |
 | Copy success toast | "Copied to clipboard." |
-| Action item, no owner | "Unassigned" |
-| Action item, no due date | "No due date" |
+| Due window — `immediate` | "Immediate" |
+| Due window — `within_24h` | "Within 24 hours" |
+| Due window — `within_7d` | "This week" |
+| Due window — `next_visit` | "Next visit" |
+| Findings, minor disclosure | "+{n} more, minor severity" |
+| Findings empty | "No findings recorded on this visit." |
 | Materials empty | "No materials logged." |
+| Unclear section title | "Not determined on this visit" |
+| Unclear empty | "Nothing outstanding." |
 | Email panel title | "Follow-up email" |
+
+There is deliberately **no** "Unassigned" and **no** "No due date" microcopy: `owner` does not
+exist in the schema and `dueWindow` is required, so neither empty case is reachable. If either
+string reappears in an implementation, the implementation has drifted from the contract.
 
 ---
 
@@ -560,17 +660,24 @@ step; this section is what the playbook should quote directly.
 - **Quote §3 wireframes verbatim as Product Architect prompt input.** Each ASCII block in §3
   is written as a component-level layout description precisely so it can be pasted into a
   native.builder prompt as prose (e.g. *"Job Detail screen: two-column layout, left column is
-  a collapsible monospace transcript panel, right column stacks Summary → Findings grouped by
-  severity → Action Items with checkboxes → Materials table"*) without translation work.
+  a collapsible monospace transcript panel; right column stacks Summary → Findings grouped by
+  severity, each with a category chip and a quoted evidence line → Action Items with checkboxes
+  and a due-window chip → Materials table → Not determined on this visit"*) without translation
+  work. **These blocks are contract-accurate as of ADR-0** — three severities, no owner, no
+  absolute dates — so pasting them cannot reintroduce a field the schema removed.
 - **§4 tokens become the design-system prompt appendix.** Hand the Builder agent the literal
   CSS custom-property block in §4.1–4.3 and instruct it to define these in `index.css` /
   Tailwind theme config before generating components — this keeps native.builder's output from
   defaulting to a generic template look (per the anti-template policy) and guarantees the two
-  incarnations look identical.
+  incarnations look consistent. Note the §4.2 split: the prototype ships no webfonts, the
+  native.builder entry does.
 - **§5/§7 states become acceptance criteria, not just visuals.** When prompting the Builder
-  agent for the Capture screen, explicitly enumerate the 4-state pipeline table (§5.2) and the
-  2 distinct error copy blocks (§5.3) — an unqualified "build a processing screen" prompt will
-  likely only produce the happy path.
+  agent for the Capture screen, explicitly enumerate the 4-state pipeline table (§5.2), the two
+  distinct error copy blocks (§5.3) and the separate warning state (§5.3b) — an unqualified
+  "build a processing screen" prompt will only produce the happy path.
+- **The `unclear[]` panel and the evidence quote are not optional.** A prompt that omits them
+  produces a screen that looks broken on a low-information report (one of the four demo
+  fixtures) and quietly discards the product's grounding story. Prompt for both by name.
 - **Audio capture fallback is a hard constraint on the prompt, not an implementation detail.**
   Per DEPLOYMENT-CONTEXT.md §2.4/§4 (risk #3), always prompt for the **UploadDropzone first,
   RecordButton second, explicitly conditional on feature detection** — never prompt "build a
@@ -600,11 +707,14 @@ Four screens (Dashboard, New Job/Capture, Job Detail/Report, Email Draft slide-o
 core flows (capture→review→save, dashboard→detail→actions, report→email→copy), one deliberate
 industrial "work-order" style direction with a single accent color used only for primary
 action + in-progress states, and a token set (color/type/space/radius/motion) expressed as
-portable CSS custom properties. Every screen is specified across empty/processing/error/success
-states — the 4-step pipeline stepper (§5.2) is the demo's centerpiece and is fully specified
-down to per-step ARIA labels. Accessibility target is WCAG 2.1 AA with computed contrast
-ratios for the core ink/bg/accent pairs (§4.1, §6). Two flagged open risks: (1) severity/status
-tint-pair contrast ratios beyond the two worked examples should get a final automated check
-before ship, and (2) if native.builder's real entry adopts Supabase for persistence, the
-dashboard's open-action-count refresh behavior needs re-validation against that data layer,
-not assumed identical to the prototype's local-state version.
+portable CSS custom properties. The report surface renders **every** field the schema defines —
+including `category`, the verbatim `evidence` quote, the `dueWindow` chip and the `unclear[]`
+panel — because a field with no UI surface is a field the demo cannot show and nobody has an
+incentive to get right. Every screen is specified across empty / processing / error / warning /
+success states; the 4-step pipeline stepper (§5.2) is the demo's centerpiece and is fully
+specified down to per-step ARIA labels. Accessibility target is WCAG 2.1 AA with computed
+contrast ratios for the core ink/bg/accent pairs (§4.1, §6). Two flagged open risks:
+(1) severity tint-pair contrast ratios beyond the two worked examples should get a final
+automated check before ship, and (2) if native.builder's real entry adopts Supabase for
+persistence, the dashboard's open-action-count refresh behavior needs re-validation against
+that data layer, not assumed identical to the prototype's local-state version.

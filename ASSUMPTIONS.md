@@ -13,9 +13,10 @@ discovering permission gaps at deploy time.
 
 | Service | Credential needed | Required scope | Used for | Verify now (pre-window) | Verify Day 1 (in-window) |
 |---|---|---|---|---|---|
-| Speechmatics | API key (per promo code, TBA) | Read/inference scope for real-time or batch transcription (STT only — no account-admin scope needed) | Speech-to-text of dictated site notes | N/A — key does not exist yet; adapter built mock-only | Redeem promo code → generate key → run one real transcription call against a short fixture clip before building further; confirm response schema matches adapter's expectations |
-| Featherless AI | API key (per promo code, TBA) | Inference-only scope, OpenAI-compatible chat/completions endpoint (no fine-tuning/admin scope needed) | Structuring transcript into typed report (summary/findings/actions/materials) | N/A — key does not exist yet; adapter built mock-only | Redeem promo code → generate key → run one real completion call with the exact prompt/schema used in mock mode; confirm JSON output validates against the same schema |
-| native.builder (builder.nativelyai.com) | Account login / workspace access | Write/deploy scope (must be able to publish to a public URL, not just edit) | Building and deploying the actual hackathon entry | Confirm account exists and can log in; do NOT build the entry yet (ineligible before window opens) | On Aug 3, verify the account can both edit AND deploy/publish (not view-only) before committing build time to it |
+| Speechmatics | API key (per promo code, TBA); optionally short-lived JWTs minted from it | Read/inference scope for batch transcription (STT only — no account-admin scope needed). JWT mint capability is part of the same key's scope | Speech-to-text of dictated site notes | N/A — key does not exist yet; adapter built mock-only | Redeem promo code → generate key → run one real transcription call against a short fixture clip before building further; confirm response schema matches adapter's expectations; **also confirm whether batch `/v2/jobs` accepts a temporary JWT and whether a job cancel/delete endpoint exists** (PLAN.md V2) |
+| Featherless AI | API key (per promo code, TBA) | Inference-only scope, OpenAI-compatible chat/completions endpoint (no fine-tuning/admin scope needed) | Structuring transcript into typed report (summary/findings/actions/materials/unclear) | N/A — key does not exist yet; adapter built mock-only | Redeem promo code → generate key → run one real completion call with the exact prompt/schema used in mock mode; confirm JSON output validates against the same schema. **No browser-auth mechanism exists for this provider — it must be proxied** |
+| Supabase (proxy layer for build week) | Project URL + `sb_publishable_…` (browser) and `sb_secret_…` (Edge Function only) | Edge Function deploy scope; secret-set scope. The publishable key is the only one that may reach a browser | Server-side proxy holding the Speechmatics and Featherless keys (PLAN.md §5.1) | Confirm a Supabase account exists and can create a project; do NOT create the entry's project yet | Create project → `supabase secrets set` both provider keys → deploy two functions → confirm the browser bundle contains no `sb_secret_` or provider key |
+| native.builder (builder.nativelyai.com) | Account login / workspace access | Write/deploy scope (must be able to publish to a public URL, not just edit) | Building and deploying the actual hackathon entry | Confirm account exists and can log in; **decide Free vs $20 Builder plan before Aug 3** (see A-14); do NOT build the entry yet (ineligible before window opens) | On Aug 3, verify the account can both edit AND deploy/publish (not view-only) before committing build time to it |
 | Hosting/deploy target used by native.builder | Whatever native.builder issues (likely automatic on publish) | Deploy/publish scope, public (unauthenticated) read access to the resulting URL | Satisfying "publicly accessible URL" submission requirement | Not applicable — no deploy in prep phase | Immediately after first publish, open the URL in a private/incognito window to confirm it is public, not gated behind login |
 | lablab.ai / hackathon submission platform | Participant account | Standard participant scope (submit + edit own submission) | Submitting the final entry, video, and write-up | Confirm account/registration exists for the event | Re-confirm before final submission that the account can still edit/attach files up to the deadline |
 
@@ -33,12 +34,14 @@ submission day.**
 - Impact: Prototype must be mock-first by default; live mode exists in code but is inert without env-supplied
   keys.
 - Override: Once codes/keys are available, set `SPEECHMATICS_MODE=live`, `FEATHERLESS_MODE=live`, and the
-  corresponding `*_API_KEY` values in `.env.local` (gitignored). No code changes required.
+  corresponding `*_API_KEY` values in `.env.local` (gitignored). No code changes required. (Mode precedence:
+  per-provider var → `MOCK_MODE` → mock. See `PLAN.md` §4.6.)
 
 **A-2. Solo participant.**
 - Why: Stated directly by the user; no team has been formed.
 - Impact: Timeline (`hackathon/TIMELINE.md`) and scope must be sized for one person working part-time across
-  Aug 3–10, not a multi-person team split.
+  Aug 3–10, not a multi-person team split. It also means "escalate" has exactly one addressee — the user —
+  so every escalation path in `PLAN.md` names a concrete decision the user makes, not a person to page.
 - Override: If teammates join before the window, re-scope `TIMELINE.md` to parallelize build/video/docs work.
 
 **A-3. Judges access the native.builder-deployed URL, not this repository.**
@@ -83,10 +86,10 @@ submission day.**
 **A-8. native.builder requires a write/deploy-scoped account, verified before build time is committed to it.**
 - Why: Submission requires a live public URL; an edit-only or trial-limited account that cannot publish would
   be discovered too late if not checked on Day 1.
-- Impact: `TIMELINE.md` should include an early Day-1 checkpoint: log in, confirm publish/deploy capability,
-  confirm the published URL is public.
-- Override: If native.builder turns out to require a paid tier to deploy publicly, the user must decide
-  whether to upgrade — flag this immediately rather than assuming free tier suffices.
+- Impact: `TIMELINE.md` includes an early Day-1 checkpoint (PLAN.md V5): log in, confirm publish/deploy
+  capability, confirm the published URL is public in an incognito window.
+- Override: If native.builder turns out to require a paid tier to deploy publicly, the user decides whether
+  to upgrade — this is pre-authorized as a $20 decision under A-14 so it does not stall on Day 1.
 
 **A-9. "Meaningful end-to-end workflow" is interpreted as: voice/text note in → structured report out →
 visible in a dashboard → follow-up email drafted**, matching FR-1 through FR-7 in `REQUIREMENTS.md`.
@@ -106,11 +109,51 @@ exclusive.**
 - Override: If a different persona resonates better after research, swap fixtures/copy — the schema and
   workflow are domain-agnostic by design.
 
-**A-11. Repo tooling defaults to Node.js/TypeScript conventions (pnpm or npm, ESLint, Prettier, Vitest/Jest)
-even though no package.json exists yet at time of writing this log.**
+**A-11. Repo tooling defaults to Node.js/TypeScript conventions (npm, ESLint, Prettier, Vitest, Playwright).**
 - Why: House web coding-style/testing/hooks rules assume a standard JS/TS toolchain; Next.js is explicitly
   named as the prototype stack.
-- Impact: When the prototype is scaffolded, use repo-local tooling only (no ad-hoc remote script execution in
-  hooks), per house rules.
+- Impact: Use repo-local tooling only (no ad-hoc remote script execution in hooks), per house rules. Exact
+  versions are pinned at scaffold time and recorded by the M0 preflight probe (`PLAN.md` §8 M0).
 - Override: If a different package manager is preferred, update this assumption and any hook configs
   accordingly before scaffolding.
+
+**A-12. Zero-spend / zero-deploy attestation for the prep phase (satisfies REQUIREMENTS SC-11).**
+- **Attestation:** Throughout the prep phase (2026-07-25 → 2026-08-02) the prototype was developed and
+  demonstrated **entirely in mock mode**. No Speechmatics or Featherless API key was created, redeemed, or
+  used; no promo code was redeemed; no paid tier of any tool was purchased; no application was deployed to
+  any public host; and no deployment configuration or hosting credential exists anywhere in this repository.
+  The only network access used during prep was reading public documentation.
+- Why recorded here: SC-11 requires this to be documented rather than merely true, so it can be checked by
+  reading one file.
+- How verified: `.env.example` ships with empty key fields; `npm run scan:secrets` returns clean; the repo
+  contains no Dockerfile, no CI config, no `vercel.json`/`netlify.toml`, no hosting credentials; the eval
+  results directory contains no live-provider run.
+- Override / maintenance: this paragraph must be re-checked (and amended with dates) the first time any live
+  call is made — which is scheduled for Aug 3, inside the window, not before.
+
+**A-13. The four fixture transcripts are recorded as audio *during* the window, not before it.**
+- Why: Recording requires the user personally (it is their voice, their phone) and cannot be scheduled by
+  tooling in the prep phase; transcribing the recordings requires a Speechmatics key that does not yet exist
+  (A-1), and doing it pre-window would violate A-5. Recording without transcribing would produce untested
+  artifacts and a false sense of coverage.
+- Impact: `REQUIREMENTS.md` R-4 (audio realism) stays open through the prep phase by design. The prototype's
+  guaranteed demo input is the **text fixture** path; audio is exercised on Day 1 of the window.
+  `prototype/fixtures/audio/README.md` is written during prep and specifies exactly what to record (4 clips,
+  ≤60 s each, `.m4a`, phone mic, one recorded deliberately in a noisy environment) so the recording session
+  is a 20-minute task on Aug 3 rather than a design exercise.
+- Override: If the user wants to record earlier, that is free and harmless — but do **not** transcribe until
+  a key exists, and update A-5/A-12 if any live call is made.
+
+**A-14. The native.builder plan tier is decided before Aug 3, not during it.**
+- Why: The Free plan is 50 one-time credits and **1 project** (DEPLOYMENT-CONTEXT §2.8). That means there is
+  no free scratch project for Day-1 capability testing, and every verification prompt consumes the same
+  credit pool as the build. Discovering this at 09:00 on Aug 3 costs the most valuable hours of the window.
+- Impact: The user makes one call before the window opens: (a) stay Free — then V1–V4 run inside the real
+  entry project against an explicit credit budget (8 credits verification / 35 build / 7 slack), or (b) buy
+  the $20 Builder plan — 100 credits/month, multiple projects, version revert, and no branding on the
+  published app. This is also the pre-authorization that unblocks A-8 if publishing turns out to need a paid
+  tier.
+- Impact on budget: option (b) is a $20 spend **inside** the window, which C-4 permits only with explicit
+  user approval — hence deciding it in advance rather than mid-build.
+- Override: If the user declines any spend, option (a) is fully workable; the credit budget above is then a
+  hard constraint and `TIMELINE.md` must treat regenerations as expensive.

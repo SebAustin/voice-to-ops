@@ -48,12 +48,16 @@ Two deliverables, both scoped in this repo:
   model output must be caught and surfaced as a visible error, never silently coerced or dropped.
 - FR-5: A minimal dashboard view listing jobs (from fixture data) with their structured report and a count/list
   of open action items.
-- FR-6: A job detail view showing transcript, structured report (findings by severity, action items,
-  materials).
+- FR-6: A job detail view showing transcript and structured report. Every field the schema defines must reach
+  a screen: findings grouped by severity **with their `category` and verbatim `evidence` span**, action items
+  **with their `dueWindow`**, materials, and the **`unclear[]`** list ("Not determined on this visit"). A
+  schema field with no UI surface is a field the demo cannot show and nobody has an incentive to get right.
 - FR-7: One-click "draft follow-up email" that renders a plain-text/HTML email body from the structured
-  report (template-based; no real email sending required). An optional LLM polish pass is gated behind
-  `EMAIL_POLISH=true` (default off) and must silently fall back to the deterministic template if its
-  content-preservation check fails (`design/AI-QUALITY.md` §2.5).
+  report. **The prototype's email is always the deterministic template** (`design/AI-QUALITY.md` §2.5) —
+  no LLM call, no network, unit-testable as a pure function. No real email sending required. The optional
+  LLM "polish" pass described in AI-QUALITY §2.5 is **explicitly out of scope for the prototype** and is a
+  build-week experiment only: it is not implemented here and no `EMAIL_POLISH` flag exists in the prototype's
+  env contract.
 - FR-8: A single command runs the full pipeline end-to-end in mock mode with zero configuration: fixture
   audio/text → mock transcript → mock structured report → dashboard/detail render.
 - FR-9: Mode switching (mock vs live) must be driven by environment variables only (e.g.
@@ -91,8 +95,9 @@ Two deliverables, both scoped in this repo:
   from environment variables / `.env.local` (gitignored) only.
 - NFR-4 (Quality bar): `lint`, `typecheck`, `test`, and `build` all pass cleanly on the prototype.
 - NFR-5 (Test coverage): Provider adapters (mock mode), schema validation, and report-rendering logic have
-  automated unit tests. Target ≥80% coverage on these modules per house testing standard; E2E/visual regression
-  is explicitly out of scope for this throwaway prototype (see Non-Goals).
+  automated unit tests. Target ≥80% coverage per house testing standard, enforced (not merely reported) over
+  these globs: `src/lib/**`, `src/features/jobs/**`, `src/features/report/**`. E2E/visual regression beyond a
+  single smoke test is explicitly out of scope for this throwaway prototype (see Non-Goals).
 - NFR-6 (Small files, feature-organized): Source organized by feature (e.g. `transcription/`, `report/`,
   `dashboard/`), files ≤800 lines, functions ≤50 lines, per house coding style.
 - NFR-7 (Determinism): Mock mode outputs must be deterministic (same fixture in → same structured output out)
@@ -111,7 +116,8 @@ Two deliverables, both scoped in this repo:
 - NG-3: **No deployment** of the prototype to any public URL.
 - NG-4: **No production polish** — accessibility/perf/visual-design bar from house web rules does NOT apply to
   this throwaway prototype; it exists to validate workflow/prompts/schemas only.
-- NG-5: **No real email sending** — the "follow-up email" feature only drafts/renders content.
+- NG-5: **No real email sending** — the "follow-up email" feature only drafts/renders content, and only from
+  the deterministic template (see FR-7).
 - NG-6: **Prototype code is never the submission** and is never ported wholesale into native.builder; it is a
   reference/blueprint only.
 - NG-7: **No spend during prep** — no paid API usage, no paid infra, promo codes not to be redeemed until the
@@ -132,7 +138,9 @@ Two deliverables, both scoped in this repo:
 - C-3 (Team size): Solo participant — plans, timeline, and scope must be sized for one person working within
   one week, part-time-compatible.
 - C-4 (Budget): $0 spend during prep. During the hackathon itself, spend is capped at the partner credits
-  ($50 Speechmatics, $25 Featherless) unless the user explicitly decides otherwise.
+  ($50 Speechmatics, $25 Featherless) unless the user explicitly decides otherwise — the one anticipated
+  exception being the optional $20 native.builder Builder plan, decided **before** Aug 3 (ASSUMPTIONS A-14)
+  rather than improvised mid-build.
 - C-5 (Required submission artifacts, per hackathon rules): public deployed URL, ≥1 meaningful end-to-end
   workflow (not a landing page), ≤3-minute demo video, problem description, defined target user, explanation of
   native.builder usage, list of external APIs/tools.
@@ -169,7 +177,8 @@ Two deliverables, both scoped in this repo:
 10. **Timeline covers the full window**: `TIMELINE.md` allocates time across all days Aug 3–10, including
     explicit slots for demo recording and final submission, with at least one buffer/slack block.
 11. **Zero spend / zero deploy verified**: no deployment config or hosting credentials are present in the repo;
-    ASSUMPTIONS.md documents that mock mode was used throughout prep.
+    `ASSUMPTIONS.md` **A-12** records the explicit mock-mode / zero-spend / zero-deploy attestation for the
+    prep phase.
 
 ---
 
@@ -184,7 +193,8 @@ Two deliverables, both scoped in this repo:
   mock mode can't validate real model JSON-mode behavior — first live test should happen early in the window,
   not on demo day.
 - R-4: Audio fixture realism — synthetic/short fixtures may not represent real noisy field-recorded audio;
-  Speechmatics accuracy on real audio is unvalidated until live testing.
+  Speechmatics accuracy on real audio is unvalidated until live testing in-window (ASSUMPTIONS A-13 records
+  the decision to record and transcribe the audio fixtures on Aug 3, not during prep, and why).
 - R-5: Solo-participant time risk — one week part-time may be tight for build + integration + polish + video;
   timeline must be conservative and cut scope (not quality) if behind.
 - R-6: Judging emphasizes "Business Value" and "Originality" — competitive landscape of other voice-to-ops-style
@@ -194,12 +204,19 @@ Two deliverables, both scoped in this repo:
 
 ## Changelog
 
-- **2026-07-25 — FR-3 reconciled with `design/AI-QUALITY.md` §1.1** (and FR-7 amended for the optional
-  `EMAIL_POLISH` flag). Severity enum narrowed from `low|medium|high|critical` to `critical|major|minor`;
-  `actionItems[].owner` removed; `actionItems[].dueDate` replaced by the `dueWindow` enum; `findings[].evidence`
-  (required verbatim transcript span), `findings[].category`, ids, and `unclear[]` added. Rationale: every
-  change removes a surface where the model could invent ungrounded content (a person's name, an absolute date,
-  a finding with nothing behind it) and makes grounding mechanically checkable; three severities also map to
-  three real dispatch behaviours and grade reproducibly. `design/AI-QUALITY.md` §1.2/§1.7 is now the single
-  authoritative schema — decided in `PLAN.md` ADR-0.
-</content>
+- **2026-07-25 — FR-3 reconciled with `design/AI-QUALITY.md` §1.1.** Severity enum narrowed from
+  `low|medium|high|critical` to `critical|major|minor`; `actionItems[].owner` removed;
+  `actionItems[].dueDate` replaced by the `dueWindow` enum; `findings[].evidence` (required verbatim
+  transcript span), `findings[].category`, ids, and `unclear[]` added. Rationale: every change removes a
+  surface where the model could invent ungrounded content (a person's name, an absolute date, a finding with
+  nothing behind it) and makes grounding mechanically checkable; three severities also map to three real
+  dispatch behaviours and grade reproducibly. `design/AI-QUALITY.md` §1.2/§1.7 is now the single authoritative
+  schema — decided in `PLAN.md` ADR-0.
+- **2026-07-25 (r2) — scope tightened after plan review.** FR-7: the `EMAIL_POLISH` LLM pass is **removed from
+  the prototype** and reclassified as a build-week-only experiment — it had been configured and baselined but
+  never given a route or a milestone, i.e. a flag with no implementation behind it. FR-6 now names the schema
+  fields that must actually reach a screen (`category`, `evidence`, `dueWindow`, `unclear[]`) after review
+  found four fields with no UI surface — `design/UX-SPEC.md` §3 Screen 3 and §7 were updated to match. NFR-5
+  names the exact enforced coverage globs instead of an unenforceable prose list. C-4 records the one
+  anticipated in-window spend exception ($20 native.builder plan) so it is a decision, not a surprise. SC-11
+  now points at the specific attestation (`ASSUMPTIONS.md` A-12) that satisfies it.
