@@ -29,11 +29,21 @@ Two deliverables, both scoped in this repo:
   - `mock` — returns a canned/fixture transcript deterministically, no network, no key required.
   - `live` — calls the real Speechmatics API, configured only via environment variables.
 - FR-3: Provider adapter for **Featherless AI** (OpenAI-compatible open-model inference) with the same
-  `mock` / `live` mode split, used to convert a raw transcript into a **typed structured report**:
+  `mock` / `live` mode split, used to convert a raw transcript into a **typed structured report**.
+  **The authoritative contract is `design/AI-QUALITY.md` §1.2 (field rules) and §1.7 (Zod validator);**
+  this list is a summary and must not diverge from it:
+  - `reportVersion: "1.0"` (literal)
   - `summary: string`
-  - `findings: { description: string; severity: "low" | "medium" | "high" | "critical" }[]`
-  - `actionItems: { description: string; owner?: string; dueDate?: string }[]`
-  - `materials: { item: string; quantity?: number; notes?: string }[]`
+  - `findings: { id; description; severity: "critical" | "major" | "minor"; category; evidence; location? }[]`
+  - `actionItems: { id; description; dueWindow: "immediate" | "within_24h" | "within_7d" | "next_visit";
+    relatedFindingIds: string[] }[]`
+  - `materials: { item; quantity?; unit?; relatedFindingIds: string[] }[]`
+  - `unclear: string[]`
+
+  Rationale for the three-value severity enum, the required `evidence` span, the `unclear[]` array, and the
+  removal of `actionItems[].owner` / `dueDate` is recorded in `design/AI-QUALITY.md` §1.1 — all four changes
+  are anti-hallucination measures (no ungrounded owner names, no ungrounded date arithmetic, an explicit
+  place for "I don't know", and a mechanically checkable grounding quote).
 - FR-4: JSON schema (or equivalent runtime validator, e.g. Zod) enforced on the LLM output; invalid/malformed
   model output must be caught and surfaced as a visible error, never silently coerced or dropped.
 - FR-5: A minimal dashboard view listing jobs (from fixture data) with their structured report and a count/list
@@ -41,7 +51,9 @@ Two deliverables, both scoped in this repo:
 - FR-6: A job detail view showing transcript, structured report (findings by severity, action items,
   materials).
 - FR-7: One-click "draft follow-up email" that renders a plain-text/HTML email body from the structured
-  report (template-based; no real email sending required).
+  report (template-based; no real email sending required). An optional LLM polish pass is gated behind
+  `EMAIL_POLISH=true` (default off) and must silently fall back to the deterministic template if its
+  content-preservation check fails (`design/AI-QUALITY.md` §2.5).
 - FR-8: A single command runs the full pipeline end-to-end in mock mode with zero configuration: fixture
   audio/text → mock transcript → mock structured report → dashboard/detail render.
 - FR-9: Mode switching (mock vs live) must be driven by environment variables only (e.g.
@@ -177,3 +189,17 @@ Two deliverables, both scoped in this repo:
   timeline must be conservative and cut scope (not quality) if behind.
 - R-6: Judging emphasizes "Business Value" and "Originality" — competitive landscape of other voice-to-ops-style
   entries at the same hackathon is unknown.
+
+---
+
+## Changelog
+
+- **2026-07-25 — FR-3 reconciled with `design/AI-QUALITY.md` §1.1** (and FR-7 amended for the optional
+  `EMAIL_POLISH` flag). Severity enum narrowed from `low|medium|high|critical` to `critical|major|minor`;
+  `actionItems[].owner` removed; `actionItems[].dueDate` replaced by the `dueWindow` enum; `findings[].evidence`
+  (required verbatim transcript span), `findings[].category`, ids, and `unclear[]` added. Rationale: every
+  change removes a surface where the model could invent ungrounded content (a person's name, an absolute date,
+  a finding with nothing behind it) and makes grounding mechanically checkable; three severities also map to
+  three real dispatch behaviours and grade reproducibly. `design/AI-QUALITY.md` §1.2/§1.7 is now the single
+  authoritative schema — decided in `PLAN.md` ADR-0.
+</content>
