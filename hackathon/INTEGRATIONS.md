@@ -25,10 +25,15 @@ verifying and fall to the pre-computed-pipeline fallback (rung 3 below). See `AS
 `NATIVE-BUILDER-PLAYBOOK.md` §0–§1 for the full mechanics.
 
 **Secrets ladder, top to bottom:** (1) Supabase Edge Function proxy holding both provider keys server-side
-— primary. (2) Speechmatics temporary JWT if a server-side sliver exists but the full proxy doesn't. (3)
-Featherless direct-from-browser — demo-day last resort only, promo-funded key, rotated immediately after
-judging, disclosed in writing (this file, §2 below). (4) Pre-computed pipeline — the floor; the demo
-cannot fail because of the secrets question.
+— primary, and **required to carry a per-IP/session spend guard** (security finding H-1,
+`NATIVE-BUILDER-PLAYBOOK.md` §6.0) since the published app is an anonymous, unauthenticated public
+endpoint in front of two metered paid accounts — the provider credit ceiling is defense-in-depth, not the
+control. (2) Speechmatics temporary JWT if a server-side sliver exists but the full proxy doesn't. (3)
+Featherless direct-from-browser — demo-day last resort only, promo-funded key with no payment method on
+file, forbidden in combination with GitHub repo-sync, rotated **immediately once its verification window
+ends and before the demo video is recorded** (not "after judging" — see §2 below), disclosed in writing
+(this file, §2 below). (4) Pre-computed pipeline — the floor; the demo cannot fail because of the secrets
+question.
 
 ---
 
@@ -145,11 +150,31 @@ action items, materials, unclear list).
   be proxied, full stop.**
 - **Scope:** inference-only, chat/completions endpoint — no fine-tuning or admin scope needed
   (`ASSUMPTIONS.md` A-7).
-- **If §6.3 rung 2 of the playbook is ever used** (direct-from-browser, demo-day last resort): the key
-  must be funded solely by the $25 promo credit, scoped to inference only, and **rotated/revoked
-  immediately after judging**. Disclosed here in writing, as required: *if this fallback is used, the
-  Featherless key is exposed in the published app's client bundle for the duration of judging. This is a
-  documented, accepted, last-resort trade-off — never the production design.*
+- **If §6.3 rung 2 of the playbook is ever used** (direct-from-browser, demo-day last resort), the
+  following are all load-bearing preconditions, not optional caveats (security finding H-3):
+  - **Verify no payment method is attached to the Featherless account, and set a hard spend cap plus a
+    usage alert, before generating the key.** "Funded solely by the $25 promo credit" is a real spending
+    ceiling **only** if there is no card on file — with one attached, a harvested key has no ceiling at
+    all.
+  - Scoped to inference only (A-7).
+  - **Forbidden in combination with GitHub repo-sync.** If native.builder's GitHub repo-sync integration
+    is ever enabled for this project (e.g. because `PLAN.md` §5.3 V5 branch (c) fires and organizers
+    approve hosting elsewhere), rung 2 must not be in use — and if it already was, rotate the key
+    **before** any sync runs. A browser-exposed key committed into a synced git repository is a permanent
+    leak: automated secret-harvesting scanners find committed keys within minutes, and rotation after the
+    fact does not undo the exposure window that already happened in public git history.
+  - **Rotation timing (resolved — stated identically in `PLAN.md` §5.2 and
+    `NATIVE-BUILDER-PLAYBOOK.md` §6.3/§9):** rotate the exposed key **immediately once its
+    verification/testing window ends — before the demo video is recorded**, never "after judging." This
+    bounds real exposure to the minimum time needed to confirm the leg works; the demo video and the
+    judged public URL then run against the pre-computed/fixture path (`PLAN.md` §5.2 rung 3) for the
+    Featherless leg, which is honest and still demonstrates the full workflow. Separately, rotate
+    **every** key issued for the hackathon — exposed or not — again after judging concludes, as final
+    hygiene.
+  - Disclosed here in writing, as required: *if this fallback was used, the Featherless key was exposed
+    in the published app's client bundle for a bounded window ending before the demo was recorded — not
+    for the duration of judging. This is a documented, accepted, last-resort trade-off — never the
+    production design.*
 
 ### Endpoint
 
@@ -249,19 +274,52 @@ otherwise have — holds both provider keys, proxies both calls, sets its own CO
 ### CORS
 
 Edge Functions set their own CORS response headers — this is what solves the CORS half of the problem
-alongside the key-exposure half. Set `Access-Control-Allow-Origin` to the published app's origin
-(`<project>.nativelyai.app`), not `*`, once the origin is known post-publish.
+alongside the key-exposure half. **Ordering matters: set the `APP_ORIGIN` secret *before* the function's
+first deploy**, not after — do not deploy first and configure CORS later, since the gap between those two
+steps is exactly the window where a fallback to `*` would otherwise sit. Set
+`Access-Control-Allow-Origin` to the published app's origin (`<project>.nativelyai.app`), never `*`, and
+make the function **fail closed** (return an error) if the secret is unset, rather than falling open.
+
+**CORS restricts browsers, not arbitrary callers, and it is not authentication.** A correctly configured
+`Access-Control-Allow-Origin` stops a web page hosted on a different origin from calling this function
+from inside a user's browser. It does nothing to stop `curl`, a script, or any other non-browser HTTP
+client, which ignores CORS entirely — the function is still a public, anonymous endpoint to anything that
+can make an HTTP request. **The per-IP/session spend guard (security finding H-1,
+`NATIVE-BUILDER-PLAYBOOK.md` §6.0) is the actual abuse control here; CORS is not a substitute for it.**
 
 ### Minimal example — deploying and calling a function
 
 ```ts
 // supabase/functions/transcribe/index.ts
+//
+// Ordering: run `supabase secrets set APP_ORIGIN=https://<project>.nativelyai.app` BEFORE the first
+// `supabase functions deploy transcribe`. Deploying with APP_ORIGIN unset must fail closed below —
+// never fall back to "*".
 Deno.serve(async (req) => {
+  const appOrigin = Deno.env.get("APP_ORIGIN");
+  if (!appOrigin) {
+    // Fail CLOSED. An unset APP_ORIGIN must never default to "*" — that would let any origin
+    // (including a scraped copy of this bundle hosted elsewhere) call this function using the
+    // public sb_publishable_ key that ships in every client build.
+    return new Response("APP_ORIGIN not configured", { status: 500 });
+  }
   const corsHeaders = {
-    "Access-Control-Allow-Origin": Deno.env.get("APP_ORIGIN") ?? "*",
+    "Access-Control-Allow-Origin": appOrigin,
     "Access-Control-Allow-Headers": "authorization, content-type",
   };
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+
+  // Spend guard — REQUIRED (security finding H-1). See NATIVE-BUILDER-PLAYBOOK.md §6.0. CORS
+  // above restricts which browser pages may call this function; it does not restrict a script or
+  // curl, which ignores CORS entirely. This per-IP/session budget check is the actual control
+  // against abuse of this anonymous public endpoint, not the CORS header.
+  const rateLimited = await checkAndIncrementCallBudget(req);
+  if (rateLimited) {
+    return new Response(JSON.stringify({ ok: false, error: "rate_limited" }), {
+      status: 429,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
 
   const body = await req.json();
   // ...call Speechmatics using SPEECHMATICS_API_KEY from Deno.env, per §1 above...
@@ -273,9 +331,11 @@ Deno.serve(async (req) => {
 ```
 
 ```bash
-# CLI, once during setup
+# CLI, once during setup — ORDER MATTERS: set APP_ORIGIN before the first deploy of either
+# function, so the fail-closed CORS check above never has a window where it falls open.
 supabase secrets set SPEECHMATICS_API_KEY=<value>
 supabase secrets set FEATHERLESS_API_KEY=<value>
+supabase secrets set APP_ORIGIN=https://<project>.nativelyai.app
 supabase functions deploy transcribe
 supabase functions deploy structure
 ```
@@ -302,6 +362,8 @@ VITE_SUPABASE_PUBLISHABLE_KEY=       # sb_publishable_...
 # Edge Function secrets (server-side only, set via `supabase secrets set`, never in the app bundle)
 SPEECHMATICS_API_KEY=
 FEATHERLESS_API_KEY=
+APP_ORIGIN=                          # set BEFORE first deploy; functions fail closed (500) if unset,
+                                      # never fall back to "*" — see the CORS section above (H-2)
 ```
 
 ### Promo-code / activation notes

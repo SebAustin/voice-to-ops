@@ -125,6 +125,28 @@ authority is the organizers.
   static host. If they say no, or don't answer within 4 hours, keep working branches (a)/(b) — a
   disqualified entry is worse than a late one.
 
+### 3.4 Secret-scan sweep (security finding M-5) — run before anything gets pasted, and again before submission
+
+`prototype/`'s `npm run scan:secrets` only scans files **inside** `prototype/` (`ROOT = process.cwd()` in
+`scan-secrets.mjs`). It does **not** cover `PLAN.md`, `ASSUMPTIONS.md`, `DEPLOYMENT-CONTEXT.md`, or
+anything under `hackathon/` — and `hackathon/INTEGRATIONS.md` §0 is explicitly where Day-1 V1–V6 answers,
+and any promo code or key fragment pasted while debugging, get written down. Running the scanner from the
+repo root instead of from `prototype/` does **not** fix this on its own (see the two caveats below); the
+scanner itself is owned by the prototype's builder and is out of scope for this playbook to edit.
+
+- [ ] **Run the secret scan from the repo root** before Day 1 ends (once V1–V6's answers are recorded)
+  and again immediately before final submission on Day 8: `node prototype/scripts/scan-secrets.mjs`
+  invoked with the working directory set to the **repo root**, not `prototype/`, so it walks
+  `hackathon/*.md` and the repo-root planning docs too.
+- **Known false-positive caveat 1 — lockfile exclusion misses from the root.** The scanner excludes
+  `package-lock.json` by exact filename match. Run from the repo root and the tracked path becomes
+  `prototype/package-lock.json`, which does not match the exact-string exclusion.
+- **Known false-positive caveat 2 — this produces `sha512-` hash noise.** The lockfile is full of
+  `sha512-...` integrity hashes that match the scanner's generic 32+-character catch-all rule. Expect
+  hundreds of hits from `prototype/package-lock.json` specifically; **treat every one of them as expected
+  noise, not a real finding**, and manually confirm any *other* file flagged is a genuine issue. Do not let
+  this noise train you to skim past a real hit.
+
 ---
 
 ## 4. Before generating anything: the Product Architect scoping pass
@@ -564,6 +586,66 @@ Supabase is the one confirmed integration (`DEPLOYMENT-CONTEXT.md` §2.6) whose 
 server-side Deno with a first-class secret store and control their own CORS headers — solving key
 exposure **and** CORS in one move. This is verified at **V1** (§3.2 above); if V1 fails, skip to §6.3.
 
+### 6.0 Spend guard — REQUIRED for both Edge Functions, not optional (security finding H-1)
+
+**The published app is an anonymous, internet-reachable endpoint in front of two metered paid API
+accounts.** There is no login (`ASSUMPTIONS.md` A-8 requires an unauthenticated public URL), so anyone
+who reads the published bundle has the function URL and the `sb_publishable_` key needed to call it —
+i.e., a free STT and LLM proxy, limited only by whatever the functions themselves enforce. CORS (§6.1/§6.2
+below) does **not** help here: it restricts which browser pages may call the function, not which HTTP
+clients can (`curl`, a script, or a bot ignore CORS entirely). Do not rely on the provider's own $50/$25
+credit ceiling as the primary control — that is defense-in-depth, not a plan, because exhausting it
+mid-judging is a demo-ending failure, not just a cost overrun.
+
+**Required, in both functions, before either provider is called:**
+
+1. **The per-request two-call cap** (initial + one repair, no more) — unchanged from the prototype's
+   design, enforced inline in `structure`.
+2. **A per-IP (or per-anonymous-session-id, if one is trivial to mint) call counter with both a
+   per-minute rate ceiling and a per-day ceiling** — this is the server-side mirror of the prototype's I-7
+   session counter (`httpClient.ts`), moved to where it actually has to live once the app is public. A
+   Supabase table row keyed on caller IP, checked and incremented before either provider call, is enough:
+
+   ```ts
+   // Shared helper, called at the top of both transcribe/index.ts and structure/index.ts,
+   // before any Speechmatics or Featherless call.
+   async function checkAndIncrementCallBudget(req: Request): Promise<boolean> {
+     const callerIp = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+     const nowMinute = Math.floor(Date.now() / 60_000);
+     const nowDay = new Date().toISOString().slice(0, 10);
+
+     const { data: row } = await supabaseAdmin
+       .from("call_budget")
+       .select("minute_bucket, minute_count, day_bucket, day_count")
+       .eq("ip", callerIp)
+       .maybeSingle();
+
+     const minuteCount = row?.minute_bucket === nowMinute ? row.minute_count : 0;
+     const dayCount = row?.day_bucket === nowDay ? row.day_count : 0;
+
+     const MAX_PER_MINUTE = 10;   // tune during Day-1 baselining, never raise silently under load
+     const MAX_PER_DAY = 200;     // generous for one demo/judging day, tight enough to bound spend
+     if (minuteCount >= MAX_PER_MINUTE || dayCount >= MAX_PER_DAY) return true; // rate-limited
+
+     await supabaseAdmin.from("call_budget").upsert({
+       ip: callerIp,
+       minute_bucket: nowMinute, minute_count: minuteCount + 1,
+       day_bucket: nowDay, day_count: dayCount + 1,
+     });
+     return false;
+   }
+   ```
+
+   Reject with `429` before either provider is called when this returns `true`. This is a required
+   playbook step, not a nice-to-have — promote it accordingly in both §6.1 and §6.2 below.
+3. **Defense-in-depth (secondary, not a substitute for 1–2):** set a hard spend cap and a usage alert on
+   both the Speechmatics and Featherless accounts, and confirm **no payment method is attached** to
+   either — the promo credit is only a real ceiling if there is nothing behind it for an abuser to draw
+   on. Do this on Day 1, before either key is generated (see §3.1's credential preflight).
+4. **Prefer the fixture/pre-computed path for the judged public URL itself**, and reserve live provider
+   calls for the recorded demo and scripted integration checkpoints — this bounds real exposure to a
+   window you control, rather than to however long the public URL stays up during judging.
+
 ### 6.1 Edge Function `transcribe` — Speechmatics proxy
 
 **Action (Supabase, via native.builder's Supabase integration):**
@@ -574,9 +656,11 @@ exposure **and** CORS in one move. This is verified at **V1** (§3.2 above); if 
 3. `supabase secrets set SPEECHMATICS_API_KEY=<value>` (server-side only, never in the app bundle).
 4. Deploy an Edge Function `transcribe` that: accepts an audio blob or a `{ kind: "fixture", fixtureId }`
    payload from the browser; for a fixture request, returns the matching bundled transcript with zero
-   external calls; for an audio request, submits to Speechmatics `POST /v2/jobs`, polls
+   external calls; for an audio request, **first calls `checkAndIncrementCallBudget` (§6.0, required) and
+   rejects with `429` if rate-limited**, then submits to Speechmatics `POST /v2/jobs`, polls
    `GET /v2/jobs/{id}` with capped exponential backoff (1→2→4→8s, ceiling 110s), then fetches
-   `GET /v2/jobs/{id}/transcript`. Sets CORS `Access-Control-Allow-Origin` to the published app origin.
+   `GET /v2/jobs/{id}/transcript`. Sets CORS `Access-Control-Allow-Origin` to the published app origin
+   (fail-closed configuration — see `INTEGRATIONS.md` §3).
 5. Prompt the Builder agent to wire the app's capture screen to call this function.
 
 **Success looks like:** the capture screen's pipeline reaches "Transcribed" for both a fixture selection
@@ -602,20 +686,16 @@ endpoint doesn't exist, the job id is logged and left to complete rather than re
    validates the response against the Zod schema (§7); on validation failure sends exactly one repair
    message (the flattened error list) and re-validates; on a second failure returns a structured error the
    app renders as the malformed-output panel.
-3. Enforce the two-call cap (initial + one repair, no more) inside the function, and a per-session call
-   counter if the runtime allows persisting one (best-effort in a stateless Edge Function — see the note
-   below).
+3. **Required** (§6.0): enforce the per-request two-call cap (initial + one repair, no more) inline, and
+   call `checkAndIncrementCallBudget` (§6.0) before either the initial or the repair call, rejecting with
+   `429` on a rate-limited caller. This is not best-effort — an Edge Function is stateless per invocation,
+   but the Supabase-table-backed counter in §6.0 persists across invocations exactly the way the
+   prototype's per-session `httpClient.ts` counter did, just moved server-side where it belongs once the
+   app is public.
 
 **Success looks like:** structuring a fixture transcript returns a report that validates against the
 schema; a deliberately truncated/malformed test payload returns the error shape the app expects, not a
-500 or a hang.
-
-**Note on the two-call cap in a stateless function:** the prototype's `httpClient.ts` enforced a
-per-*session* counter server-side because it ran a long-lived Next.js process. An Edge Function is
-stateless per invocation, so the **per-request** two-call cap (initial + one repair) is straightforward to
-enforce inline; a **per-session** budget guard is a nice-to-have, not a blocker — if time allows, add a
-lightweight counter in a Supabase table; if not, rely on the provider's own credit ceiling and the fact
-that a full eval run costs about $0.02 (§8 below).
+500 or a hang; a caller that exceeds the §6.0 rate ceiling gets a `429` before either provider is billed.
 
 **Fallback:** see §6.3 ladder if Featherless direct-from-browser is ever considered — it is never the
 primary design.
@@ -626,10 +706,27 @@ primary design.
    long-lived key is never shipped to the browser. Still needs a server-side sliver to mint it, so it
    only helps if *some* server-side surface exists (i.e., V1 partially works).
 2. **Featherless direct from the browser** — the key would sit in the shipped bundle. Accept **only** as
-   a demo-day last resort, and only with all of: a key funded solely by the $25 promo credit,
-   inference-only scope, rotation/revocation **immediately after judging**, and an explicit line in
-   `INTEGRATIONS.md` and the demo video/write-up stating the key is exposed and why. **Never presented as
-   the production design.**
+   a demo-day last resort, and only with **all** of the following load-bearing preconditions (security
+   finding H-3 — none of these is optional):
+   - **Verify no payment method is attached to the Featherless account, and set a hard spend cap plus a
+     usage alert, before generating the key.** "Funded solely by the $25 promo credit" is a real ceiling
+     **only** if there is no card on file — with one attached, a harvested key has no ceiling at all.
+   - Inference-only scope (A-7).
+   - **Forbidden in combination with GitHub repo-sync.** If §3.3 branch (c) fires and organizers approve
+     hosting the generated code elsewhere via the confirmed GitHub repo-sync integration, this rung must
+     not be in use for that project — and if it already was, rotate the key **before** any sync runs. A
+     browser-exposed key committed into a synced git repository is a permanent leak: automated
+     secret-harvesting scanners find committed keys within minutes, and rotation afterward does not undo
+     the exposure window that already happened in public git history.
+   - **Rotation timing (resolved — stated identically in `PLAN.md` §5.2, `INTEGRATIONS.md` §2, and here):**
+     rotate the exposed key **immediately once its verification/testing window ends, before the demo
+     video is recorded** — never "after judging." This bounds real exposure to the minimum time needed to
+     confirm the leg works; the demo video and the judged public URL then run against rung 3
+     (pre-computed pipeline) for the Featherless leg, which is honest and still demonstrates the full
+     workflow. Separately, rotate **every** key issued for the hackathon — exposed or not — again after
+     judging concludes, as final hygiene.
+   - An explicit line in `INTEGRATIONS.md` and the demo video/write-up stating the key was exposed, for
+     how long, and why. **Never presented as the production design.**
 3. **Pre-computed pipeline** — if both fail, run the demo against pre-computed transcripts and reports
    (the four fixtures below), with live mode shown as a single scripted call if any credential works at
    all. Honest, and it still demonstrates the full workflow. **This is the floor: the demo cannot fail
@@ -848,15 +945,22 @@ the audio leg is a bonus, never the guaranteed demo input.
 2. **Verify public reachability** (repeats V5, now against the final build): open the URL in an
    incognito/private window, on a device that has never touched the builder account. Confirm no login
    wall and the demo workflow runs end to end.
-3. **Rotate/revoke any exposed key** if §6.3 rung 2 was ever used — immediately after this verification
-   pass, not after judging. Do this even if judging hasn't happened yet; a live, browser-exposed key
-   should not sit in a public bundle a moment longer than necessary.
+3. **Rotate/revoke any exposed key** if §6.3 rung 2 was ever used — **immediately after this verification
+   pass, before recording the demo video** (step 4), never "after judging." This is the resolved,
+   authoritative rotation timing — stated identically in `PLAN.md` §5.2 and `INTEGRATIONS.md` §2 — and it
+   means the demo video and the judged public URL run against §6.3 rung 3 (pre-computed pipeline) for the
+   Featherless leg, not the exposed key. Before skipping or delaying this step, confirm GitHub repo-sync is
+   **not** enabled for this project (§6.3 rung 2's forbidden-combination note) — a browser-exposed key in a
+   synced repo is a permanent leak. Do this even if judging hasn't happened yet; a live, browser-exposed
+   key should not sit in a public bundle a moment longer than necessary.
 4. **Record the demo video** (≤3 minutes) — script comes from `hackathon/DEMO-SCRIPT.md`, produced
    separately by the launch-comms pass once the entry exists (not part of this M6 batch).
 5. **Fill in `SUBMISSION-CHECKLIST.md`** — every artifact, every acceptance check, ticked against the
    published entry.
 6. **Submit** on the lablab.ai platform before the Aug 10 deadline, with buffer built into
    `TIMELINE.md`'s final two days specifically so this step is never the rushed one.
+7. **After judging concludes:** rotate **every** key issued for the hackathon — Speechmatics and
+   Featherless, exposed or not — as final hygiene, independent of whether §6.3 rung 2 was ever used.
 
 ---
 

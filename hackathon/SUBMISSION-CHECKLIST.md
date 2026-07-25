@@ -130,3 +130,28 @@ deploy activity all happens inside native.builder / the partner platforms during
 this repository. Re-check before final submission: this repo still contains no Dockerfile, no CI config,
 no `vercel.json`/`netlify.toml`, no hosting credentials, and no committed API key — all real spend and
 deployment activity lives in native.builder, Supabase, Speechmatics, and Featherless, not here.
+
+---
+
+## ☐ Pre-submission secret scan (security finding M-5)
+
+`prototype/`'s `npm run scan:secrets` only covers files inside `prototype/` — it does not scan `PLAN.md`,
+`ASSUMPTIONS.md`, `DEPLOYMENT-CONTEXT.md`, or anything under `hackathon/`, which is exactly where Day-1
+verification answers and any pasted promo code or key fragment land (`hackathon/INTEGRATIONS.md` §0).
+
+- **What it is:** running the secret scanner from the **repo root**, not from `prototype/`, so it also
+  walks `hackathon/*.md` and the repo-root planning docs, immediately before the final commit/submission.
+- **Where produced:** `node prototype/scripts/scan-secrets.mjs` invoked with the working directory set to
+  the repo root (`hackathon/NATIVE-BUILDER-PLAYBOOK.md` §3.4). The scanner itself is owned by the
+  prototype's builder and is not edited by this checklist.
+- **Acceptance check:** the scan returns clean, **after** manually confirming the two known
+  false-positive patterns below are the only hits — anything else flagged is a real finding to resolve
+  before submitting:
+  - **Caveat 1 — lockfile exclusion misses from the root.** The scanner's `package-lock.json` exclusion is
+    an exact-filename match; from the repo root the tracked path is `prototype/package-lock.json`, so the
+    exclusion does not apply.
+  - **Caveat 2 — `sha512-` hash noise.** That miss means the lockfile's integrity hashes trip the generic
+    32+-character catch-all rule, producing hundreds of expected false positives. Treat all of them as
+    noise, not findings — but do not let that training make you skim past a real hit elsewhere.
+- **Brief wording traced:** `REQUIREMENTS.md` SC-11 / `ASSUMPTIONS.md` A-12 (no committed secrets), made
+  concrete by `SECURITY.md` finding M-5.

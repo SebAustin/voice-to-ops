@@ -403,9 +403,25 @@ the function environment.
    never shipped. It still needs somewhere to mint, so it only helps if *some* server-side sliver exists.
    Batch acceptance is verified at V2.
 2. **Featherless direct from the browser** — the key would sit in the shipped bundle. Accept **only** as a
-   demo-day last resort, and only with: a key funded solely by the $25 promo credit, inference-only scope
-   (A-7), rotation/revocation immediately after judging, and an explicit line in `INTEGRATIONS.md` and the
-   demo notes stating the key is exposed and why. Never presented as the production design.
+   demo-day last resort, and only with **all** of the following (security audit finding H-3 — none of
+   these is optional):
+   - **Verify no payment method is attached to the Featherless account, and set a hard spend cap plus a
+     usage alert, before generating the key.** "Funded solely by the $25 promo credit" is a real ceiling
+     **only** if there is no card on file — with one attached, a harvested key has no ceiling at all.
+   - Inference-only scope (A-7).
+   - **Forbidden in combination with GitHub repo-sync.** If V5 branch (c) fires and organizers approve
+     hosting the generated code elsewhere via the confirmed GitHub repo-sync integration, this rung must
+     not be in use for that project — and if it already was, rotate the key **before** any sync runs. A
+     browser-exposed key committed into a synced git repository is a permanent leak that later rotation
+     cannot undo.
+   - **Rotation, resolved:** rotate the exposed key **immediately once its verification/testing window
+     ends, before the demo video is recorded** — not "after judging." This bounds the exposure window to
+     the minimum needed to confirm the leg works; the demo video and judged public URL then run against
+     rung 3 (pre-computed pipeline) for the Featherless leg. Separately, rotate **every** key issued for
+     the hackathon — exposed or not — again after judging concludes, as final hygiene. Stated identically
+     in `hackathon/INTEGRATIONS.md` §2 and `hackathon/NATIVE-BUILDER-PLAYBOOK.md` §6.3/§9.
+   - An explicit line in `INTEGRATIONS.md` and the demo notes stating the key was exposed, for how long,
+     and why. Never presented as the production design.
 3. **Pre-computed pipeline** — if both fail, the demo runs against pre-computed transcripts and reports
    (the fixtures), with live mode shown as a single scripted call. Honest, and it still demonstrates the
    workflow. This is the floor: **the demo cannot fail because of the secrets question.**
@@ -666,8 +682,11 @@ excluded by NG-4 for a throwaway. If the native.builder entry needs them, they a
 - **Rendering.** Model text renders as text nodes only — no `dangerouslySetInnerHTML` anywhere, enforced
   by `react/no-danger`. The email body is plain text.
 - **Build week.** §5: the browser holds `sb_publishable_…` only; provider keys live in Edge Function
-  secrets. If §5.2 rung 2 is ever used, the key is promo-funded, narrowest-scope (A-6/A-7), rotated
-  immediately after judging, and the exposure is written down in `INTEGRATIONS.md`.
+  secrets. If §5.2 rung 2 is ever used, the key is promo-funded with no payment method on file,
+  narrowest-scope (A-6/A-7), never combined with GitHub repo-sync, and rotated immediately once its
+  verification/testing window ends and before the demo video is recorded — not after judging (§5.2's
+  full rung-2 preconditions, Round 4). Every key issued for the hackathon is rotated again after judging
+  concludes, regardless. The exposure, if it occurred, is written down in `INTEGRATIONS.md`.
 - Out of scope by NG-1: authn/authz, CSRF, rate limiting beyond the in-process call cap, CSP hardening
   (a basic `next.config.ts` header set is included anyway — it is three lines).
 
@@ -793,3 +812,22 @@ and AI-QUALITY §3.5 all agree with it.)*
   rung 3") so the budget is a rule rather than an intention. §10 now enumerates the seven `scan:secrets`
   patterns explicitly, with the promo-code pattern deferred to Aug 3 (V6) because its shape is unknown
   and a guessed rule matches nothing — recorded as open question 6.
+
+- **Round 4 (2026-07-25) — security-audit-driven fix, doc-level only, no architectural change.**
+  `SECURITY.md`'s Frame-B review found three High findings, all in content that gets pasted verbatim into
+  the native.builder build (H-1/H-2/H-3 in that audit). This plan's §5.2 rung 2 was one of the three
+  locations named. Fixed here: **H-3** — rung 2 (Featherless direct-from-browser) was missing two
+  load-bearing mitigations and this text now states both — (a) "funded solely by the $25 promo credit" is
+  only a real spending ceiling if no payment method is attached to the account, so verifying that and
+  setting a hard spend cap is now a stated precondition, not an implicit assumption; (b) rung 2 combined
+  with the confirmed GitHub repo-sync integration (§5.3 V5 branch c) would commit a live, browser-exposed
+  key into a public git repository, which rotation only partly remedies — this combination is now stated
+  as forbidden outright. The rotation-timing contradiction (this section said "after judging",
+  `hackathon/INTEGRATIONS.md` §2 agreed, but `hackathon/NATIVE-BUILDER-PLAYBOOK.md` §9 already said
+  "before recording the demo") is resolved to the stricter order — rotate the exposed key immediately
+  once its verification window ends and before the demo video is recorded, then rotate every issued key
+  again after judging concludes — and now reads identically in all three documents. `hackathon/`'s
+  companion fixes (H-1's required per-IP/session spend guard on both Edge Functions, H-2's fail-closed
+  CORS sample, and M-5's repo-root secret-scan step) live entirely in `hackathon/NATIVE-BUILDER-PLAYBOOK.md`
+  and `hackathon/INTEGRATIONS.md` and are not repeated here since this plan's own text did not carry those
+  defects.
