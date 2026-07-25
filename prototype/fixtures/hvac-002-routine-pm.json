@@ -1,0 +1,42 @@
+{
+  "id": "hvac-002-routine-pm",
+  "label": "Quarterly PM, healthy system, filters past due",
+  "purpose": "Exercises restraint: eight explicitly-fine observations must produce zero findings (R4). Also tests spoken-number normalization ('twenty by twenty five by one' -> '20x25x1') and a stated timeframe overriding severity-derived due window.",
+  "transcript": "Alright, quarterly PM on the split system at the north annex, uh, air handler in the mechanical room and the condenser out back. Everything's, everything's pretty much where I'd want it. Suction pressure and superheat both looked normal, I've got twelve degrees of superheat, that's fine for this one. Coils are clean, I rinsed the condenser anyway since I had the hose out. Belt tension's good, no cracking on the belt. Amp draw on the compressor was in range. Um. The only thing, the only real thing is the return air filters, they're, they're pretty loaded. Not blocked, but they're past due. I'd swap them. They take the twenty by twenty five by one, and there's four of them in that return grille. I didn't have four on the truck so they're still in there. Uh, thermostat's on the right schedule, the customer hadn't messed with it. Drain pan's dry, the trap's holding. Nothing else. Overall a good unit, I'd call it healthy. I'll pick the filters up and drop them in next time I'm out that way.",
+  "gold": {
+    "reportVersion": "1.0",
+    "summary": "A quarterly preventive maintenance visit was carried out on the north annex split system. Pressures, superheat, belt condition, compressor amp draw, coils, drainage and thermostat schedule were all found to be in good order. The only outstanding item is a set of four loaded return air filters that are past due for replacement.",
+    "findings": [
+      {
+        "id": "F1",
+        "description": "Return air filters are heavily loaded and past due for replacement, though not yet blocked. Replacement filters were not on the truck so they remain in place.",
+        "severity": "minor",
+        "category": "airflow",
+        "evidence": "the return air filters, they're, they're pretty loaded",
+        "location": "north annex return grille"
+      }
+    ],
+    "actionItems": [
+      {
+        "id": "A1",
+        "description": "Replace the four 20x25x1 return air filters in the return grille.",
+        "dueWindow": "next_visit",
+        "relatedFindingIds": ["F1"]
+      }
+    ],
+    "materials": [
+      { "item": "20x25x1 return air filter", "quantity": 4, "unit": "each", "relatedFindingIds": ["F1"] }
+    ],
+    "unclear": []
+  },
+  "checks": {
+    "findingsCount": 1,
+    "actionItemsCount": 1,
+    "materialsCount": 1,
+    "unclearCountTolerance": 1,
+    "requiredSeverities": { "critical": 0, "major": 0, "minor": 1 },
+    "summaryMustMention": [["filter"], ["preventive", "pm", "maintenance"]],
+    "summaryMustNotMention": [],
+    "forbiddenFindingKeywords": ["belt", "superheat", "amp", "thermostat", "coil", "drain pan"]
+  }
+}

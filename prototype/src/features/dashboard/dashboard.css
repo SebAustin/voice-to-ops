@@ -8,6 +8,17 @@
   background: var(--color-surface);
 }
 
+.dashboard-header__left {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.dashboard-header__back {
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}
+
 .dashboard-header__title {
   font-size: var(--text-xl);
   line-height: var(--leading-xl);
@@ -19,6 +30,12 @@
   font-family: var(--font-mono);
   font-size: var(--text-sm);
   color: var(--color-ink-muted);
+}
+
+.dashboard-header__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
 }
 
 .dashboard-main {
@@ -56,4 +73,83 @@
   align-items: center;
   gap: var(--space-2);
   margin-top: var(--space-2);
+}
+
+.job-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.job-table thead th {
+  text-align: left;
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-ink-muted);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 2px solid var(--color-border-strong);
+}
+
+.job-row {
+  border-bottom: 1px solid var(--color-border);
+}
+
+.job-row:hover {
+  background: var(--color-bg-inset);
+}
+
+.job-row__link {
+  display: contents;
+}
+
+.job-row td {
+  padding: var(--space-3) var(--space-4);
+  vertical-align: top;
+}
+
+.job-row__title {
+  font-weight: var(--weight-medium);
+}
+
+.job-row__context {
+  display: block;
+  font-size: var(--text-sm);
+  color: var(--color-ink-muted);
+}
+
+.job-row__number {
+  font-family: var(--font-mono);
+  color: var(--color-ink-muted);
+  margin-right: var(--space-2);
+}
+
+.job-row__status {
+  font-size: var(--text-sm);
+}
+
+.job-row__no-findings,
+.job-row__severity-pending {
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}
+
+.job-row__open-count {
+  font-family: var(--font-mono);
+}
+
+.job-row__open-count--zero {
+  color: var(--color-ink-muted);
+}
+
+.job-detail-toast {
+  display: inline-block;
+  margin-bottom: var(--space-4);
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--color-success);
+  color: var(--color-success);
+  font-size: var(--text-sm);
 }

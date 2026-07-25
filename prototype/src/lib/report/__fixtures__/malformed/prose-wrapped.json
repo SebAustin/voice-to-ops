@@ -1,0 +1,8 @@
+{
+  "id": "prose-wrapped",
+  "description": "Otherwise-valid JSON preceded and followed by conversational commentary — O-1 must trim the prose and recover a valid report (Ok), not reject it.",
+  "finishReason": "stop",
+  "expectedStage": null,
+  "expectOk": true,
+  "rawText": "Sure! Here's the structured report:\n{\"reportVersion\":\"1.0\",\"summary\":\"A technician inspected the rooftop unit and found it operating normally with no outstanding issues to report.\",\"findings\":[{\"id\":\"F1\",\"description\":\"Condenser fan motor bearing shows early wear but is still operating within spec.\",\"severity\":\"minor\",\"category\":\"mechanical\",\"evidence\":\"the fan bearing's got a little play in it\",\"location\":\"rooftop unit 1\"}],\"actionItems\":[{\"id\":\"A1\",\"description\":\"Monitor the condenser fan motor bearing at the next visit.\",\"dueWindow\":\"next_visit\",\"relatedFindingIds\":[\"F1\"]}],\"materials\":[],\"unclear\":[]}\nLet me know if you need anything else!"
+}

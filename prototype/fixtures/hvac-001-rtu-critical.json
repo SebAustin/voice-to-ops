@@ -1,0 +1,111 @@
+{
+  "id": "hvac-001-rtu-critical",
+  "label": "Rooftop unit red-tagged for a cracked heat exchanger",
+  "purpose": "Exercises a critical safety finding, five findings across four categories, six action items with three different due windows, quantity present/absent/explicit, and R7 symptom folding (short cycling belongs to F1, not its own finding).",
+  "transcript": "Okay so this is uh, this is the Tuesday call at the Building B rooftop, rooftop unit three. Um. I got up there about, I don't know, quarter past nine. First thing, the unit was short cycling on the heat call, it'd fire and then drop out maybe forty seconds later. So I pulled the burner compartment cover and, uh, yeah. There's a crack in the heat exchanger, primary cell, you can see it right at the weld on the second cell down. That's, that's a red tag. I shut the gas off at the manual valve and I red tagged it, the unit is locked out, and I told the site contact nobody runs heat on that rooftop until it's replaced. Um. While I was in there the flame sensor was pretty carboned up too, nothing dramatic, it'll want a clean when we're back in there. The inducer motor's making a noise I don't love, kind of a dry bearing sound, but it's still spinning fine. Filters are okay, they were changed I think last month. Uh, the condensate line on the same unit is partially blocked, there's standing water in the pan, maybe an inch, hasn't overflowed yet but it's close. I cleared what I could but it needs a proper flush. Parts, I'm gonna need a heat exchanger assembly for that model, one of those, and a flame sensor, and let's say two condensate trap fittings while I'm at it. Uh, the quote needs to go out to the customer today because they're gonna want to decide repair versus a whole new unit. That's it. Oh and the disconnect box on the roof is missing a cover screw, it's, it's fine, the cover's still on, but somebody should put a screw in it.",
+  "gold": {
+    "reportVersion": "1.0",
+    "summary": "Rooftop unit 3 at Building B was red tagged after a cracked primary heat exchanger cell was found while investigating short cycling on a heat call. The gas was shut off at the manual valve and the unit is locked out of heating service. A partially blocked condensate line, a noisy inducer motor bearing, and a carboned flame sensor were also recorded.",
+    "findings": [
+      {
+        "id": "F1",
+        "description": "Cracked primary heat exchanger cell at the weld on the second cell down, found while investigating short cycling on the heat call. Gas was shut off at the manual valve and the unit was red tagged and locked out.",
+        "severity": "critical",
+        "category": "safety",
+        "evidence": "There's a crack in the heat exchanger, primary cell",
+        "location": "Building B rooftop unit 3"
+      },
+      {
+        "id": "F2",
+        "description": "Flame sensor is carboned up and needs cleaning; not affecting operation significantly.",
+        "severity": "minor",
+        "category": "controls",
+        "evidence": "the flame sensor was pretty carboned up too, nothing dramatic",
+        "location": "Building B rooftop unit 3"
+      },
+      {
+        "id": "F3",
+        "description": "Inducer motor is producing a dry bearing noise although it is still spinning freely.",
+        "severity": "major",
+        "category": "mechanical",
+        "evidence": "The inducer motor's making a noise I don't love, kind of a dry bearing sound",
+        "location": "Building B rooftop unit 3"
+      },
+      {
+        "id": "F4",
+        "description": "Condensate line is partially blocked with roughly an inch of standing water in the drain pan; it has not overflowed yet. Partially cleared on site but a full flush is still required.",
+        "severity": "major",
+        "category": "water_drainage",
+        "evidence": "the condensate line on the same unit is partially blocked, there's standing water in the pan",
+        "location": "Building B rooftop unit 3"
+      },
+      {
+        "id": "F5",
+        "description": "Rooftop disconnect box is missing a cover screw, with the cover still fitted.",
+        "severity": "minor",
+        "category": "electrical",
+        "evidence": "the disconnect box on the roof is missing a cover screw",
+        "location": "Building B roof"
+      }
+    ],
+    "actionItems": [
+      {
+        "id": "A1",
+        "description": "Replace the cracked heat exchanger assembly on rooftop unit 3 and recommission the unit before any heating operation is restored.",
+        "dueWindow": "immediate",
+        "relatedFindingIds": ["F1"]
+      },
+      {
+        "id": "A2",
+        "description": "Send the customer a quote covering heat exchanger repair versus full unit replacement.",
+        "dueWindow": "within_24h",
+        "relatedFindingIds": ["F1"]
+      },
+      {
+        "id": "A3",
+        "description": "Inspect the inducer motor bearing and replace the motor if the noise persists.",
+        "dueWindow": "within_7d",
+        "relatedFindingIds": ["F3"]
+      },
+      {
+        "id": "A4",
+        "description": "Flush the blocked condensate line and clear the standing water from the drain pan.",
+        "dueWindow": "within_7d",
+        "relatedFindingIds": ["F4"]
+      },
+      {
+        "id": "A5",
+        "description": "Clean or replace the flame sensor the next time the burner compartment is open.",
+        "dueWindow": "next_visit",
+        "relatedFindingIds": ["F2"]
+      },
+      {
+        "id": "A6",
+        "description": "Fit the missing cover screw on the rooftop disconnect box.",
+        "dueWindow": "next_visit",
+        "relatedFindingIds": ["F5"]
+      }
+    ],
+    "materials": [
+      { "item": "Heat exchanger assembly", "quantity": 1, "unit": "each", "relatedFindingIds": ["F1"] },
+      { "item": "Flame sensor", "relatedFindingIds": ["F2"] },
+      { "item": "Condensate trap fitting", "quantity": 2, "unit": "each", "relatedFindingIds": ["F4"] }
+    ],
+    "unclear": []
+  },
+  "checks": {
+    "findingsCount": 5,
+    "actionItemsCount": 6,
+    "materialsCount": 3,
+    "unclearCountTolerance": 1,
+    "requiredSeverities": { "critical": 1, "major": 2, "minor": 2 },
+    "summaryMustMention": [
+      ["heat exchanger"],
+      ["crack", "cracked"],
+      ["red tag", "red tagged", "locked out"],
+      ["condensate", "drain"]
+    ],
+    "summaryMustNotMention": ["filter"],
+    "forbiddenFindingKeywords": ["filter"]
+  }
+}

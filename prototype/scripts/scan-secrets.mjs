@@ -1,24 +1,28 @@
 #!/usr/bin/env node
 /**
- * Repo-local secret scanner (PLAN.md §10 — "a repo-local `npm run scan:secrets`
- * greps tracked files for provider key patterns and exits non-zero").
+ * Repo-local secret scanner — implements PLAN.md §10's enumerated pattern
+ * table verbatim (Round 3). Repo-owned tooling only: no remote script
+ * execution, no external service call, no dependency beyond Node's stdlib
+ * (NFR-1, NFR-2).
  *
- * No remote script execution, no external service call, no dependency beyond
- * Node's stdlib (NFR-1, NFR-2). Scans git-tracked files under this directory
- * (falls back to a plain directory walk if `git` is unavailable) for:
+ * Patterns (PLAN.md §10):
+ *   1. `sk-[A-Za-z0-9]{20,}`                                    — OpenAI-style keys
+ *   2. featherless(-|_)?(api)?(-|_)?key\s*[:=]\s*\S+ (ci)        — Featherless key assignment
+ *   3. speechmatics(-|_)?(api)?(-|_)?key\s*[:=]\s*\S+ (ci)       — Speechmatics key assignment
+ *   4. `eyJ...\...\.` (JWT shape)                                — a pasted temporary key (P5)
+ *   5. `sb_secret_...`                                           — Supabase secret key (FAIL)
+ *   6. `sb_publishable_...`                                      — WARN only, never FAIL
+ *   7. `[A-Za-z0-9_-]{32,}` in `.env*`/`.json`/`.ts`/`.md`,       — generic high-entropy catch-all,
+ *      excluding the allowlist below                               allowlisted below
  *
- *  1. Hardcoded, non-empty assignments to a *_KEY / *_SECRET / *_TOKEN /
- *     *_PASSWORD / *_CREDENTIAL variable with a plausibly-real value.
- *  2. `.env.example` specifically: every `*_KEY=` / `*_SECRET=` line must be
- *     empty — it is the one file allowed to *name* these vars, never fill them.
- *  3. Common provider/cloud key shapes (AWS access key id, Supabase
- *     `sb_secret_...`, PEM private-key blocks, bare `Bearer <token>` literals).
+ * Plus, kept from the prototype's own M1 addition (not in PLAN's table but
+ * cheap and still useful): `.env.example` must carry only empty values.
  *
  * NOT enumerated yet: a Speechmatics/Featherless *promo code* pattern. The
  * organizers have not published a code format as of this writing (codes are
- * TBA — REQUIREMENTS.md R-1, DEPLOYMENT-CONTEXT.md §3); that pattern is
- * scheduled to be added on Aug 3 once the real format is known (see
- * PLAN.md §5.3 V6). Recorded here, not silently deferred.
+ * TBA — REQUIREMENTS.md R-1, DEPLOYMENT-CONTEXT.md §3); PLAN.md §10 says to
+ * add it on Aug 3 once the real shape is known (§5.3 V6) — guessing it now
+ * would add a rule that matches nothing.
  */
 
 import { execFileSync } from "node:child_process";
@@ -40,24 +44,27 @@ const IGNORED_DIR_NAMES = new Set([
 
 /**
  * Tracked files, plus untracked-but-not-gitignored files — broader than
- * PLAN.md §10's literal "greps tracked files", deliberately: a file added in
- * this same working session and not yet `git add`-ed is exactly the file a
- * scan run right before a commit most needs to catch. Still respects
- * `.gitignore` (`--exclude-standard`), so `.env.local` etc. stay excluded.
+ * PLAN.md §10's literal "scans tracked files only", deliberately: a file
+ * added in this same working session and not yet `git add`-ed is exactly
+ * the file a scan run right before a commit most needs to catch. Still
+ * respects `.gitignore` (`--exclude-standard`), so `.env.local` etc. stay
+ * excluded. `package-lock.json` is excluded explicitly below — its content
+ * is third-party integrity hashes, not this repo's secrets.
  *
  * @returns {string[]} paths relative to ROOT
  */
 function listCandidateFiles() {
+  let files;
   try {
     const output = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], {
       cwd: ROOT,
       encoding: "utf8",
     });
-    return output.split("\n").filter(Boolean);
+    files = output.split("\n").filter(Boolean);
   } catch {
-    // Not a git repo (or git unavailable) — fall back to a manual walk.
-    return walk(ROOT).map((abs) => relative(ROOT, abs));
+    files = walk(ROOT).map((abs) => relative(ROOT, abs));
   }
+  return files.filter((f) => f !== "package-lock.json");
 }
 
 function walk(dir) {
@@ -75,52 +82,104 @@ function walk(dir) {
   return files;
 }
 
-const KEY_LIKE_NAME = "[A-Z0-9_]*(?:KEY|SECRET|TOKEN|PASSWORD|CREDENTIAL)[A-Z0-9_]*";
+/**
+ * The generic 32+-char catch-all (rule 7) needs an allowlist or it drowns in
+ * false positives (PLAN.md §10) — every entry carries a one-line reason.
+ * Matched against the full 32+ char run found on a line, not the whole line.
+ */
+const GENERIC_RULE_ALLOWLIST = [
+  { pattern: /^meta-llama\/Llama-3\.3-70B-Instruct$/, reason: "the public Featherless model name, not a secret" },
+];
+
+function isAllowlisted(run) {
+  return GENERIC_RULE_ALLOWLIST.some((entry) => entry.pattern.test(run));
+}
 
 /**
- * Each rule: { id, description, test(line) => boolean }. Kept as small,
- * named, independently-testable predicates rather than one giant regex.
+ * Rules 2/3 (PLAN.md §10) as literally specified — `key\s*[:=]\s*\S+` —
+ * would also match this file's own rule descriptions, a Zod field
+ * declaration (`FEATHERLESS_API_KEY: z.string().optional()`), and a test
+ * fixture's obviously-fake placeholder (`"sm-key"`). This helper requires
+ * the assigned value to actually be secret-shaped: at least 16 chars once
+ * quotes are stripped, and not TypeScript code (rejects a value starting
+ * with `z.`, `process.env`, or `${`).
+ */
+function isProviderKeyAssignment(line, nameRegex) {
+  const match = line.match(new RegExp(`${nameRegex.source}\\s*[:=]\\s*['"]?([^\\s'";]{16,})['"]?`, "i"));
+  if (!match) return false;
+  const value = match[1];
+  return !/^(z\.|process\.env|\$\{)/.test(value);
+}
+
+/**
+ * Each rule: { id, severity, description, test(line) => boolean }.
+ * `severity: "warn"` reports but never fails the gate (rule 6 — a
+ * publishable key is safe in a browser, but one appearing in prep-phase
+ * source means build-week config leaked backwards).
  */
 const RULES = [
   {
-    id: "hardcoded-key-assignment",
-    description: "Non-empty assignment to a *_KEY/*_SECRET/*_TOKEN/*_PASSWORD/*_CREDENTIAL variable",
-    test: (line) => {
-      // Value charset is deliberately narrow (secret-shaped: base64/hex/URL-safe
-      // token characters only) so this never matches a regex source string, a
-      // sentence, or other prose that merely mentions "key"/"secret" — e.g. this
-      // very file's own rule descriptions and pattern-building strings.
-      const match = line.match(new RegExp(`\\b(${KEY_LIKE_NAME})\\s*[:=]\\s*['"]?([A-Za-z0-9_\\-./+=]{8,})['"]?`));
-      if (!match) return false;
-      const value = match[2];
-      return !/^(process\.env)/.test(value);
-    },
+    id: "openai-style-key",
+    severity: "fail",
+    description: "OpenAI-style key shape (sk-...), the shape Featherless issues on its OpenAI-compatible surface",
+    test: (line) => /\bsk-[A-Za-z0-9]{20,}\b/.test(line),
   },
   {
-    id: "aws-access-key-id",
-    description: "AWS access key id shape (AKIA...)",
-    test: (line) => /\bAKIA[0-9A-Z]{16}\b/.test(line),
+    id: "featherless-key-assignment",
+    severity: "fail",
+    description: "A Featherless key assigned to a variable or config field",
+    test: (line) => isProviderKeyAssignment(line, /\bfeatherless[_-]?(?:api[_-]?)?key\b/i),
+  },
+  {
+    id: "speechmatics-key-assignment",
+    severity: "fail",
+    description: "A Speechmatics key assigned to a variable or config field",
+    test: (line) => isProviderKeyAssignment(line, /\bspeechmatics[_-]?(?:api[_-]?)?key\b/i),
+  },
+  {
+    id: "jwt-shape",
+    severity: "fail",
+    description: "A JWT — catches a pasted Speechmatics temporary key (P5)",
+    test: (line) => /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\./.test(line),
   },
   {
     id: "supabase-secret-key",
-    description: "Supabase sb_secret_ key (browser must only ever hold sb_publishable_)",
+    severity: "fail",
+    description: "A Supabase secret key that must never leave an Edge Function (P9)",
     test: (line) => /\bsb_secret_[A-Za-z0-9]+/.test(line),
   },
   {
-    id: "pem-private-key-block",
-    description: "PEM private key block",
-    test: (line) => /-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----/.test(line),
-  },
-  {
-    id: "bearer-token-literal",
-    description: "Hardcoded Bearer token literal",
-    test: (line) => /\bBearer\s+[A-Za-z0-9\-_.]{20,}/.test(line),
+    id: "supabase-publishable-key",
+    severity: "warn",
+    description: "A Supabase publishable key — safe in a browser, but build-week config leaking into prep",
+    test: (line) => /\bsb_publishable_[A-Za-z0-9]+/.test(line),
   },
 ];
 
+const GENERIC_RULE_EXTENSIONS = new Set([".env", ".json", ".ts", ".md"]);
+
+function matchesGenericExtension(path) {
+  if (path.endsWith(".env.example")) return false; // checked separately, and always empty by construction
+  for (const ext of GENERIC_RULE_EXTENSIONS) {
+    if (path.endsWith(ext) || path.includes(`${ext}.`)) return true;
+  }
+  return false;
+}
+
+/** A pure UPPER_SNAKE_CASE run is a constant/identifier name, not a secret — real
+ * tokens are essentially never all-uppercase-with-underscores-only. */
+const CONSTANT_NAME_SHAPE = /^[A-Z_]+$/;
+
+/** Rule 7 — generic high-entropy catch-all, scoped to the file types PLAN.md §10 names. */
+function findGenericHits(line) {
+  const runs = line.match(/[A-Za-z0-9_-]{32,}/g);
+  if (!runs) return [];
+  return runs.filter((run) => !CONSTANT_NAME_SHAPE.test(run) && !isAllowlisted(run));
+}
+
 /** `.env.example` is allowed to *name* key vars, but every value must be empty. */
 function checkEnvExampleLine(line) {
-  const match = line.match(new RegExp(`^\\s*(${KEY_LIKE_NAME})\\s*=\\s*(.*)$`));
+  const match = line.match(/^\s*([A-Z0-9_]*(?:KEY|SECRET|TOKEN|PASSWORD|CREDENTIAL)[A-Z0-9_]*)\s*=\s*(.*)$/);
   if (!match) return null;
   const [, name, rawValue] = match;
   const value = rawValue.trim().replace(/#.*$/, "").trim();
@@ -141,18 +200,31 @@ function scanFile(path) {
   if (/\.(png|jpg|jpeg|gif|ico|woff2?|ttf|eot|pdf|zip)$/i.test(path)) return hits;
 
   const isEnvExample = path.endsWith(".env.example");
+  const genericApplies = matchesGenericExtension(path);
   const lines = content.split("\n");
+
   lines.forEach((line, index) => {
     if (isEnvExample) {
       const envIssue = checkEnvExampleLine(line);
       if (envIssue) {
-        hits.push({ path, line: index + 1, id: "env-example-non-empty-value", message: envIssue });
+        hits.push({ path, line: index + 1, id: "env-example-non-empty-value", severity: "fail", message: envIssue });
       }
-      return; // .env.example lines are otherwise expected to name these vars
+      return;
     }
     for (const rule of RULES) {
       if (rule.test(line)) {
-        hits.push({ path, line: index + 1, id: rule.id, message: rule.description });
+        hits.push({ path, line: index + 1, id: rule.id, severity: rule.severity, message: rule.description });
+      }
+    }
+    if (genericApplies) {
+      for (const run of findGenericHits(line)) {
+        hits.push({
+          path,
+          line: index + 1,
+          id: "generic-high-entropy",
+          severity: "fail",
+          message: `Unrecognized 32+ char token (${run.slice(0, 12)}…) — add to the allowlist with a reason if this is not a secret`,
+        });
       }
     }
   });
@@ -162,14 +234,20 @@ function scanFile(path) {
 function main() {
   const files = listCandidateFiles();
   const allHits = files.flatMap(scanFile);
+  const failures = allHits.filter((h) => h.severity === "fail");
+  const warnings = allHits.filter((h) => h.severity === "warn");
 
-  if (allHits.length === 0) {
-    console.log(`[scan:secrets] OK — 0 findings across ${files.length} tracked files.`);
+  for (const hit of warnings) {
+    console.warn(`[scan:secrets] WARN  ${hit.path}:${hit.line}  [${hit.id}]  ${hit.message}`);
+  }
+
+  if (failures.length === 0) {
+    console.log(`[scan:secrets] OK — 0 failing findings across ${files.length} files (${warnings.length} warning(s)).`);
     process.exit(0);
   }
 
-  console.error(`[scan:secrets] FAIL — ${allHits.length} finding(s):\n`);
-  for (const hit of allHits) {
+  console.error(`[scan:secrets] FAIL — ${failures.length} finding(s):\n`);
+  for (const hit of failures) {
     console.error(`  ${hit.path}:${hit.line}  [${hit.id}]  ${hit.message}`);
   }
   console.error("\nRemove or redact the above before committing. See PLAN.md §10 / §4.6.");

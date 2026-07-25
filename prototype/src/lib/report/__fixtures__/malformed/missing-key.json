@@ -1,0 +1,8 @@
+{
+  "id": "missing-key",
+  "description": "Required top-level key 'summary' is absent — must fail at O-3 (schema validation).",
+  "finishReason": "stop",
+  "expectedStage": "O-3",
+  "expectOk": false,
+  "rawText": "{\"reportVersion\":\"1.0\",\"findings\":[{\"id\":\"F1\",\"description\":\"Condenser fan motor bearing shows early wear but is still operating within spec.\",\"severity\":\"minor\",\"category\":\"mechanical\",\"evidence\":\"the fan bearing's got a little play in it\",\"location\":\"rooftop unit 1\"}],\"actionItems\":[{\"id\":\"A1\",\"description\":\"Monitor the condenser fan motor bearing at the next visit.\",\"dueWindow\":\"next_visit\",\"relatedFindingIds\":[\"F1\"]}],\"materials\":[],\"unclear\":[]}"
+}

@@ -19,9 +19,12 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
+    environmentOptions: {
+      jsdom: { url: "http://localhost:3000" },
+    },
     globals: true,
     setupFiles: ["./vitest.setup.ts"],
-    include: ["src/**/*.test.{ts,tsx}", "evals/**/*.test.{ts,tsx}"],
+    include: ["src/**/*.test.{ts,tsx}", "evals/**/*.test.{ts,tsx}", "fixtures/**/*.test.{ts,tsx}"],
     css: false,
     coverage: {
       provider: "v8",

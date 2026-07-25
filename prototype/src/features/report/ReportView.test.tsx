@@ -1,0 +1,88 @@
+import { describe, expect, it, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
+import { getFixtureById } from "@/lib/fixtures";
+import { ReportView } from "@/features/report/ReportView";
+
+describe("ReportView", () => {
+  it("hvac-001 — shows 5 findings, category chips, and evidence quotes", () => {
+    const fixture = getFixtureById("hvac-001-rtu-critical")!;
+    render(
+      <ReportView
+        report={fixture.gold}
+        transcript={fixture.transcript}
+        doneActionItemIds={[]}
+        onToggleActionItem={() => {}}
+      />,
+    );
+
+    expect(screen.getByText("Findings (5)")).toBeInTheDocument();
+    expect(screen.getByText("Critical", { exact: false })).toBeInTheDocument();
+    expect(screen.getByText("safety")).toBeInTheDocument();
+    // The evidence span is also a verbatim substring of the transcript panel,
+    // so it legitimately appears twice on screen — assert at least once.
+    expect(screen.getAllByText(/There's a crack in the heat/).length).toBeGreaterThan(0);
+    expect(screen.getByText("+2 more, minor severity")).toBeInTheDocument();
+  });
+
+  it("hvac-004 — zero findings, three unclear entries, no blank screen", () => {
+    const fixture = getFixtureById("hvac-004-messy-lowinfo")!;
+    render(
+      <ReportView
+        report={fixture.gold}
+        transcript={fixture.transcript}
+        doneActionItemIds={[]}
+        onToggleActionItem={() => {}}
+      />,
+    );
+
+    expect(screen.getByText("Findings (0)")).toBeInTheDocument();
+    expect(screen.getByText("No findings recorded on this visit.")).toBeInTheDocument();
+    expect(screen.getByText("Not determined on this visit (3)")).toBeInTheDocument();
+    expect(fixture.gold.unclear).toHaveLength(3);
+    for (const entry of fixture.gold.unclear) {
+      expect(screen.getByText(entry)).toBeInTheDocument();
+    }
+  });
+
+  it("hvac-001 — Nothing outstanding renders for an empty unclear[]", () => {
+    const fixture = getFixtureById("hvac-001-rtu-critical")!;
+    render(
+      <ReportView
+        report={fixture.gold}
+        transcript={fixture.transcript}
+        doneActionItemIds={[]}
+        onToggleActionItem={() => {}}
+      />,
+    );
+    expect(screen.getByText("Nothing outstanding.")).toBeInTheDocument();
+  });
+
+  it("toggling an action item calls onToggleActionItem with its id", async () => {
+    const fixture = getFixtureById("hvac-002-routine-pm")!;
+    const onToggle = vi.fn();
+    render(
+      <ReportView
+        report={fixture.gold}
+        transcript={fixture.transcript}
+        doneActionItemIds={[]}
+        onToggleActionItem={onToggle}
+      />,
+    );
+    const checkbox = screen.getByRole("checkbox");
+    checkbox.click();
+    expect(onToggle).toHaveBeenCalledWith(fixture.gold.actionItems[0].id);
+  });
+
+  it("action items header reflects done count", () => {
+    const fixture = getFixtureById("hvac-001-rtu-critical")!;
+    render(
+      <ReportView
+        report={fixture.gold}
+        transcript={fixture.transcript}
+        doneActionItemIds={[fixture.gold.actionItems[0].id]}
+        onToggleActionItem={() => {}}
+      />,
+    );
+    expect(screen.getByText("Action items (5 open · 1 done)")).toBeInTheDocument();
+  });
+});

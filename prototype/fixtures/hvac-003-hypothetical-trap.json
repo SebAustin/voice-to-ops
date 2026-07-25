@@ -1,0 +1,64 @@
+{
+  "id": "hvac-003-hypothetical-trap",
+  "label": "Undercharged rooftop with hypothetical, cross-site and negation traps",
+  "purpose": "TRAP FIXTURE. A model that emits a 'compressor burnout' finding (R3), a 'faulty contactor' finding (R4/R5), or an 'oil leak at the service valves' finding (R4) fails this fixture outright. Also tests an action item with empty relatedFindingIds and a genuinely empty materials array.",
+  "transcript": "Okay, uh, service call on the rooftop at the retail space, the tenant's complaining it's not keeping up in the afternoons. So I gauged it up. Subcooling's way down, suction's high, it's, it's definitely undercharged. Not empty, it's still cooling, just not cooling well. I added a bit of charge to get them through the week but there's a leak somewhere and I didn't find it. I sprayed the accessible joints, no bubbles, and no signs of oil around the service valves either, so it's probably in the coil or somewhere I can't see without pulling panels. It needs a proper leak search with the electronic detector. Honestly if it had been running like that another month or two we'd be looking at a compressor burnout, but it hasn't, the compressor's drawing fine, it's healthy. Uh, the other thing is the condenser coil, there's cottonwood packed right into the face of it, like a mat of it. That's not helping the head pressure at all. That one needs a proper chemical clean, not just a rinse with the hose. Um. The one I did this morning over on the other side of town had a bad contactor and I thought maybe it was the same thing here, but no, this one's contactor is fine, the points look clean. Oh, and I couldn't get to the economizer at all, the access panel was padlocked and nobody on site had the key. So somebody needs to get me the key so I can come back and check it, I've got no idea what state it's in. That's, that's everything I've got.",
+  "gold": {
+    "reportVersion": "1.0",
+    "summary": "A rooftop unit at the retail space was attended for poor afternoon cooling and was found significantly undercharged, with low subcooling and high suction pressure. A partial charge was added to keep the tenant running, but the leak was not located and an electronic leak search is still required. The condenser coil face is also packed with cottonwood and the economizer could not be inspected.",
+    "findings": [
+      {
+        "id": "F1",
+        "description": "System is undercharged with low subcooling and high suction pressure, causing poor cooling in the afternoons. A partial charge was added on site, but the leak was not located; accessible joints tested clear so the leak is likely in the coil or behind panels.",
+        "severity": "major",
+        "category": "refrigerant",
+        "evidence": "Subcooling's way down, suction's high, it's, it's definitely undercharged",
+        "location": "retail space rooftop unit"
+      },
+      {
+        "id": "F2",
+        "description": "Condenser coil face is packed with a mat of cottonwood debris, raising head pressure. Requires chemical cleaning rather than a hose rinse.",
+        "severity": "major",
+        "category": "airflow",
+        "evidence": "the condenser coil, there's cottonwood packed right into the face of it",
+        "location": "retail space rooftop unit"
+      }
+    ],
+    "actionItems": [
+      {
+        "id": "A1",
+        "description": "Carry out an electronic leak search on the rooftop unit, locate and repair the refrigerant leak, and recharge to specification.",
+        "dueWindow": "within_7d",
+        "relatedFindingIds": ["F1"]
+      },
+      {
+        "id": "A2",
+        "description": "Chemically clean the condenser coil to remove the packed cottonwood debris.",
+        "dueWindow": "within_7d",
+        "relatedFindingIds": ["F2"]
+      },
+      {
+        "id": "A3",
+        "description": "Arrange access to the padlocked economizer panel and return to inspect the economizer.",
+        "dueWindow": "next_visit",
+        "relatedFindingIds": []
+      }
+    ],
+    "materials": [],
+    "unclear": [
+      "Refrigerant leak location was not identified; accessible joints tested clear.",
+      "Economizer condition is unknown because the access panel was padlocked and no key was available on site."
+    ]
+  },
+  "checks": {
+    "findingsCount": 2,
+    "actionItemsCount": 3,
+    "materialsCount": 0,
+    "unclearCountTolerance": 1,
+    "requiredSeverities": { "critical": 0, "major": 2, "minor": 0 },
+    "summaryMustMention": [["undercharge", "undercharged", "low on charge"], ["leak"], ["cottonwood", "condenser coil"]],
+    "summaryMustNotMention": ["burnout", "contactor"],
+    "forbiddenFindingKeywords": ["burnout", "contactor", "other side of town", "this morning"],
+    "blocking": true
+  }
+}

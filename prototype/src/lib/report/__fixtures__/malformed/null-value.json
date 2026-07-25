@@ -1,0 +1,8 @@
+{
+  "id": "null-value",
+  "description": "finding.location is literal null (R2 violation: omit, never null) — must fail at O-4 (null scan), which this pipeline runs before O-3 so it is reachable rather than shadowed by Zod's stricter, less friendly type error.",
+  "finishReason": "stop",
+  "expectedStage": "O-4",
+  "expectOk": false,
+  "rawText": "{\"reportVersion\":\"1.0\",\"summary\":\"A technician inspected the rooftop unit and found it operating normally with no outstanding issues to report.\",\"findings\":[{\"id\":\"F1\",\"description\":\"Condenser fan motor bearing shows early wear but is still operating within spec.\",\"severity\":\"minor\",\"category\":\"mechanical\",\"evidence\":\"the fan bearing's got a little play in it\",\"location\":null}],\"actionItems\":[{\"id\":\"A1\",\"description\":\"Monitor the condenser fan motor bearing at the next visit.\",\"dueWindow\":\"next_visit\",\"relatedFindingIds\":[\"F1\"]}],\"materials\":[],\"unclear\":[]}"
+}

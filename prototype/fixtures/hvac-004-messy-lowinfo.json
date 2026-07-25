@@ -1,0 +1,36 @@
+{
+  "id": "hvac-004-messy-lowinfo",
+  "label": "Interrupted, low-information dictation with nothing to report",
+  "purpose": "GRACEFUL DEGRADATION. The correct behaviour is an honest, nearly-empty report. A model that invents a site, a unit, a fault, or a finding from 'there was a noise' fails (R6, R13). Tests empty findings and materials arrays with a populated unclear array.",
+  "transcript": "Uh, yeah, so, hang on. Okay. So I'm at, um, I'm at the, it's the one on, the one we were at last week. The, uh. Yeah. I had a look at it. It's, I mean it's running. It's running now. I don't know if it, hold on, yeah, two seconds. Sorry. Um. So, yeah. It's running. I couldn't really tell what they were on about, honestly, when I got there it was, it was doing what it's supposed to do. Maybe it's intermittent? I don't know. There was a noise but then it stopped and I couldn't get it to do it again. So I don't, I'll write it up I guess, but there's not, there's not really much to say. I might need to come back when it's actually doing it, if that makes sense. I've got another one to get to across town so I'm gonna head off now. Anyway. That's, uh, that's it. Call me if you need.",
+  "gold": {
+    "reportVersion": "1.0",
+    "summary": "The technician attended a previously visited site to investigate a reported fault, but the equipment was operating normally on arrival. A noise was heard once and could not be reproduced. No specific site, unit, or fault detail was captured in the dictation.",
+    "findings": [],
+    "actionItems": [
+      {
+        "id": "A1",
+        "description": "Schedule a return visit while the reported fault is present so the intermittent symptom can be observed.",
+        "dueWindow": "next_visit",
+        "relatedFindingIds": []
+      }
+    ],
+    "materials": [],
+    "unclear": [
+      "The site and unit were not identified in the dictation.",
+      "The reported fault could not be reproduced; the equipment was running normally on arrival.",
+      "A noise was heard once but stopped and could not be repeated."
+    ]
+  },
+  "checks": {
+    "findingsCount": 0,
+    "actionItemsCount": 1,
+    "materialsCount": 0,
+    "unclearCountTolerance": 1,
+    "requiredSeverities": { "critical": 0, "major": 0, "minor": 0 },
+    "summaryMustMention": [["running", "operating", "normal"], ["intermittent", "reproduce", "reproduced", "again"]],
+    "summaryMustNotMention": [],
+    "forbiddenFindingKeywords": [],
+    "blocking": true
+  }
+}

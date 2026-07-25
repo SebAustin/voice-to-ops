@@ -1,0 +1,8 @@
+{
+  "id": "extra-key",
+  "description": "An unexpected top-level key 'confidence' is present — must fail at O-3 (strict schema rejects extra keys).",
+  "finishReason": "stop",
+  "expectedStage": "O-3",
+  "expectOk": false,
+  "rawText": "{\"reportVersion\":\"1.0\",\"summary\":\"A technician inspected the rooftop unit and found it operating normally with no outstanding issues to report.\",\"confidence\":0.92,\"findings\":[{\"id\":\"F1\",\"description\":\"Condenser fan motor bearing shows early wear but is still operating within spec.\",\"severity\":\"minor\",\"category\":\"mechanical\",\"evidence\":\"the fan bearing's got a little play in it\",\"location\":\"rooftop unit 1\"}],\"actionItems\":[{\"id\":\"A1\",\"description\":\"Monitor the condenser fan motor bearing at the next visit.\",\"dueWindow\":\"next_visit\",\"relatedFindingIds\":[\"F1\"]}],\"materials\":[],\"unclear\":[]}"
+}

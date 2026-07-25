@@ -1,0 +1,8 @@
+{
+  "id": "truncated",
+  "description": "finishReason is 'length' — a truncated generation must fail immediately at O-11, before any attempt to parse the (incomplete) JSON fragment.",
+  "finishReason": "length",
+  "expectedStage": "O-11",
+  "expectOk": false,
+  "rawText": "{\"reportVersion\":\"1.0\",\"summary\":\"A technician inspected the rooftop unit and found it operating normally with no outstanding issues to report.\",\"findings\":[{\"id\":\"F1\",\"description\":\"Condenser fan motor bearing shows early wear but is still oper"
+}
