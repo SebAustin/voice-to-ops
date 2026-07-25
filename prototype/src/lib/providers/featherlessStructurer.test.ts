@@ -119,6 +119,22 @@ describe("featherlessStructurer", () => {
     logSpy.mockRestore();
   });
 
+  it("SECURITY.md M-3/M-4 — a non-2xx upstream response becomes a Result, never a throw, with no HTTP detail in the message", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: false, status: 502, json: async () => ({}) } as Response);
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { featherlessStructurer } = await import("@/lib/providers/featherlessStructurer");
+    const result = await featherlessStructurer.structure({ transcript: "a".repeat(80) });
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe("structuring_failed");
+      expect(result.error.message).not.toContain("502");
+      expect(result.error.message).not.toContain("HTTP");
+      expect(result.error.message).not.toContain("featherless.ai");
+    }
+  });
+
   it("respects the I-7 session cap — refuses a call once the session budget is exhausted", async () => {
     vi.stubEnv("MAX_LLM_CALLS_PER_SESSION", "1");
     vi.resetModules();

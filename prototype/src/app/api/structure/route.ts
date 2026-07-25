@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { applyInputGuardrails } from "@/lib/report/guardrailsInput";
+import { logEvent } from "@/lib/log";
+import { applyInputGuardrails, MAX_TRANSCRIPT_CHARS } from "@/lib/report/guardrailsInput";
 import { getStructurer } from "@/lib/providers/factory";
 
 /**
@@ -7,9 +8,13 @@ import { getStructurer } from "@/lib/providers/factory";
  * before calling the structurer; the structurer itself owns the O-1..O-10
  * output pipeline (mock: `mockStructurer.ts`; live: M5's
  * `featherlessStructurer.ts`).
+ *
+ * SECURITY.md M-2 — the Zod `.max()` below rejects a wildly oversized body
+ * before `cleanTranscript` runs its regex passes over it; `applyInputGuardrails`
+ * still owns the real, tighter I-1 bound (`MAX_TRANSCRIPT_CHARS`) after cleanup.
  */
 const bodySchema = z.object({
-  transcript: z.string().min(1),
+  transcript: z.string().min(1).max(MAX_TRANSCRIPT_CHARS * 2),
   fixtureId: z.string().min(1).optional(),
 });
 
@@ -37,11 +42,29 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({ ok: false, error: guarded.error }, { status: 400 });
   }
 
-  const structurer = getStructurer();
-  const result = await structurer.structure({ transcript: guarded.value, fixtureId: parsed.data.fixtureId });
+  try {
+    const structurer = getStructurer();
+    const result = await structurer.structure({ transcript: guarded.value, fixtureId: parsed.data.fixtureId });
 
-  if (!result.ok) {
-    return Response.json({ ok: false, error: result.error }, { status: 422 });
+    if (!result.ok) {
+      return Response.json({ ok: false, error: result.error }, { status: 422 });
+    }
+    return Response.json({ ok: true, value: result.value });
+  } catch (err) {
+    // SECURITY.md M-3/M-4 — an adapter throwing instead of returning a
+    // Result must never become a raw framework 500 with a stack trace, and
+    // the detail is logged server-side only, never relayed to the client.
+    const detail = err instanceof Error ? err.message : "Unexpected structuring error.";
+    logEvent("pipeline.structure.err", { detail });
+    return Response.json(
+      {
+        ok: false,
+        error: {
+          code: "structuring_failed",
+          message: "The structuring service is temporarily unavailable. Please try again.",
+        },
+      },
+      { status: 500 },
+    );
   }
-  return Response.json({ ok: true, value: result.value });
 }

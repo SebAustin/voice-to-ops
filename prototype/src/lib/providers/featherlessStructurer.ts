@@ -28,6 +28,11 @@ const SERVER_REQUEST_BUDGET_MS = 80_000;
 const MODEL_CALL_TIMEOUT_MS = 35_000;
 const MAX_CALLS_PER_REQUEST = 2;
 
+/** SECURITY.md M-4 — never relay an upstream URL/status/timeout detail to
+ * the client; the real message is logged server-side only (see the catch
+ * sites below), and this fixed string is all a caller ever sees. */
+const GENERIC_STRUCTURING_ERROR_MESSAGE = "The structuring service is temporarily unavailable. Please try again.";
+
 interface ChatMessage {
   role: "system" | "user" | "assistant";
   content: string;
@@ -101,7 +106,7 @@ function tryReserveModelCall(maxPerSession: number): Result<null> {
   }
 }
 
-async function performStructuring(input: StructureInput, requestId: string): Promise<Result<StructureOutput>> {
+async function attemptStructuring(input: StructureInput, requestId: string): Promise<Result<StructureOutput>> {
   const env = loadEnv();
   const start = Date.now();
 
@@ -161,11 +166,46 @@ async function performStructuring(input: StructureInput, requestId: string): Pro
   return { ok: true, value: { report, calls, warnings, ms: Date.now() - start } };
 }
 
+/**
+ * SECURITY.md M-3 — `attemptStructuring` calls `callFeatherless`, which
+ * throws on a non-2xx upstream response or a network/timeout error
+ * (`httpClient.ts`'s `HttpTimeoutError`, whose message embeds the request
+ * URL — M-4). Wrapping here is what keeps `Result<T>` the only way this
+ * module ever reports failure (PLAN.md §4.2): the raw detail is logged
+ * server-side, and only a fixed, generic message crosses the boundary.
+ */
+async function performStructuring(input: StructureInput, requestId: string): Promise<Result<StructureOutput>> {
+  try {
+    return await attemptStructuring(input, requestId);
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : "Structuring request failed.";
+    logEvent("pipeline.structure.err", { requestId, detail });
+    return {
+      ok: false,
+      error: { code: "structuring_failed", message: GENERIC_STRUCTURING_ERROR_MESSAGE, retryable: true },
+    };
+  }
+}
+
 export const featherlessStructurer: Structurer = {
   async structure(input: StructureInput): Promise<Result<StructureOutput>> {
     const requestId = `struct_${Date.now().toString(36)}`;
+    // SECURITY.md M-3 — `performStructuring` no longer rejects (it converts
+    // every throw to a Result above), but the `.catch()` here is a second,
+    // defensive layer so the losing `Promise.race` branch can never produce
+    // an unhandled rejection even if that invariant is ever broken by a
+    // future edit.
+    const structuringPromise = performStructuring(input, requestId).catch((err: unknown): Result<StructureOutput> => {
+      const detail = err instanceof Error ? err.message : "Structuring failed unexpectedly.";
+      logEvent("pipeline.structure.err", { requestId, detail });
+      return {
+        ok: false,
+        error: { code: "structuring_failed", message: GENERIC_STRUCTURING_ERROR_MESSAGE, retryable: true },
+      };
+    });
+
     return Promise.race([
-      performStructuring(input, requestId),
+      structuringPromise,
       delay(SERVER_REQUEST_BUDGET_MS).then(
         (): Result<StructureOutput> => ({
           ok: false,

@@ -21,6 +21,11 @@ const POLL_CEILING_MS = 110_000;
 const SUBMIT_TIMEOUT_MS = 35_000;
 const POLL_REQUEST_TIMEOUT_MS = 10_000;
 
+/** SECURITY.md M-4 — upstream error text (`HTTP 401`, a timed-out URL, etc.)
+ * must never reach the client; the raw detail is logged server-side only
+ * (see the catch sites below) and this fixed string is all a caller sees. */
+const GENERIC_TRANSCRIBE_ERROR_MESSAGE = "The transcription service is temporarily unavailable. Please try again.";
+
 interface JobSubmitResponse {
   id: string;
 }
@@ -129,8 +134,12 @@ async function runJob(env: ReturnType<typeof loadEnv>, jobId: string): Promise<R
     const transcript = await fetchTranscript(env, jobId);
     return { ok: true, value: { transcript, jobId, provider: "speechmatics", ms: Date.now() - start } };
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Speechmatics transcription failed.";
-    return { ok: false, error: { code: "transcription_failed", message, rawText: undefined } };
+    // SECURITY.md M-4 — `err.message` here may embed the upstream URL and
+    // HTTP status (e.g. from `httpClient.ts`'s `HttpTimeoutError`). Log the
+    // detail server-side only; the client gets a fixed generic message.
+    const detail = err instanceof Error ? err.message : "Speechmatics transcription failed.";
+    logEvent("pipeline.transcribe.err", { jobId, detail });
+    return { ok: false, error: { code: "transcription_failed", message: GENERIC_TRANSCRIBE_ERROR_MESSAGE, rawText: undefined } };
   }
 }
 
@@ -162,9 +171,11 @@ export const speechmaticsTranscriber: Transcriber = {
       // re-uploading the audio.
       return result.ok ? result : { ok: false, error: { ...result.error, jobId } };
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Speechmatics submission failed.";
-      logEvent("pipeline.transcribe.err", { ms: Date.now() - start });
-      return { ok: false, error: { code: "transcription_failed", message } };
+      // SECURITY.md M-4 — `err.message` may embed the submission URL or HTTP
+      // status; log it server-side only and return a fixed generic message.
+      const detail = err instanceof Error ? err.message : "Speechmatics submission failed.";
+      logEvent("pipeline.transcribe.err", { detail, ms: Date.now() - start });
+      return { ok: false, error: { code: "transcription_failed", message: GENERIC_TRANSCRIBE_ERROR_MESSAGE } };
     }
   },
 };

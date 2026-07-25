@@ -18,6 +18,28 @@ const MAX_NON_ALPHABETIC_RATIO = 0.6;
 /** The injection boundary markers (I-5) — stripped from input so they cannot be closed early. */
 const TRANSCRIPT_MARKERS = /<<<TRANSCRIPT|TRANSCRIPT>>>/g;
 
+/** A hard ceiling on strip iterations — a real transcript never nests the
+ * marker deeply; this only guards against a pathological adversarial input
+ * spinning the loop, and never fires in practice (§ M-1 fix, SECURITY.md). */
+const MAX_MARKER_STRIP_PASSES = 50;
+
+/**
+ * I-5 — single-pass `.replace()` is forgeable: a nested payload like
+ * `"TRANSTRANSCRIPT>>>CRIPT>>>"` cleans to `"TRANSCRIPT>>>"` in one pass,
+ * reconstituting the very marker the strip was meant to remove (SECURITY.md
+ * M-1). Loop until the string stops changing so a forged marker cannot
+ * survive by nesting.
+ */
+function stripTranscriptMarkers(raw: string): string {
+  let current = raw;
+  for (let pass = 0; pass < MAX_MARKER_STRIP_PASSES; pass += 1) {
+    const next = current.replace(TRANSCRIPT_MARKERS, "");
+    if (next === current) return next;
+    current = next;
+  }
+  return current;
+}
+
 /**
  * I-3 + I-5 — deterministic cleanup, never a failure on its own: strip
  * control characters, normalize line endings, collapse excess blank lines,
@@ -26,11 +48,12 @@ const TRANSCRIPT_MARKERS = /<<<TRANSCRIPT|TRANSCRIPT>>>/g;
  * counterpart on the input side).
  */
 export function cleanTranscript(raw: string): string {
-  return raw
-    .replace(/\r\n/g, "\n")
-    .replace(/\r/g, "\n")
-    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, "")
-    .replace(TRANSCRIPT_MARKERS, "")
+  return stripTranscriptMarkers(
+    raw
+      .replace(/\r\n/g, "\n")
+      .replace(/\r/g, "\n")
+      .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, ""),
+  )
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }

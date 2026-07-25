@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { logEvent } from "@/lib/log";
 import { getTranscriber } from "@/lib/providers/factory";
 
 /**
@@ -14,6 +15,11 @@ import { getTranscriber } from "@/lib/providers/factory";
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 const ALLOWED_MIME_TYPES = new Set(["audio/mpeg", "audio/wav", "audio/x-wav", "audio/mp4", "audio/m4a", "audio/x-m4a"]);
 const ALLOWED_EXTENSIONS = new Set(["mp3", "wav", "mp4", "m4a"]);
+/** SECURITY.md M-2 — base64 expands ~4/3 over the raw byte count; 1.37 leaves
+ * slack for padding so this pre-decode check never rejects a legitimately
+ * under-cap upload while still bounding the decode itself. */
+const BASE64_SIZE_ESTIMATE_FACTOR = 1.37;
+const MAX_UPLOAD_BASE64_CHARS = MAX_UPLOAD_BYTES * BASE64_SIZE_ESTIMATE_FACTOR;
 
 const bodySchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("fixture"), fixtureId: z.string().min(1) }),
@@ -49,34 +55,63 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
 
-  if (parsed.data.kind === "audio") {
-    const { filename, mimeType, audioBase64 } = parsed.data;
-    if (!ALLOWED_MIME_TYPES.has(mimeType) || !ALLOWED_EXTENSIONS.has(extensionOf(filename))) {
-      return Response.json(
-        { ok: false, error: { code: "invalid_request", message: "Unsupported audio type. Allowed: .mp3 .wav .mp4 .m4a." } },
-        { status: 400 },
-      );
-    }
+  try {
+    if (parsed.data.kind === "audio") {
+      const { filename, mimeType, audioBase64 } = parsed.data;
+      if (!ALLOWED_MIME_TYPES.has(mimeType) || !ALLOWED_EXTENSIONS.has(extensionOf(filename))) {
+        return Response.json(
+          { ok: false, error: { code: "invalid_request", message: "Unsupported audio type. Allowed: .mp3 .wav .mp4 .m4a." } },
+          { status: 400 },
+        );
+      }
 
-    const bytes = Buffer.from(audioBase64, "base64");
-    if (bytes.byteLength > MAX_UPLOAD_BYTES) {
-      return Response.json(
-        { ok: false, error: { code: "invalid_request", message: `File exceeds the ${MAX_UPLOAD_BYTES / (1024 * 1024)} MB upload limit.` } },
-        { status: 400 },
-      );
+      // SECURITY.md M-2 — reject an oversized body BEFORE the expensive
+      // base64 decode, on the encoded string length alone.
+      if (audioBase64.length > MAX_UPLOAD_BASE64_CHARS) {
+        return Response.json(
+          { ok: false, error: { code: "invalid_request", message: `File exceeds the ${MAX_UPLOAD_BYTES / (1024 * 1024)} MB upload limit.` } },
+          { status: 400 },
+        );
+      }
+
+      const bytes = Buffer.from(audioBase64, "base64");
+      if (bytes.byteLength > MAX_UPLOAD_BYTES) {
+        // Exact bound, kept as a defensive second check after decode.
+        return Response.json(
+          { ok: false, error: { code: "invalid_request", message: `File exceeds the ${MAX_UPLOAD_BYTES / (1024 * 1024)} MB upload limit.` } },
+          { status: 400 },
+        );
+      }
+
+      const transcriber = getTranscriber();
+      const result = await transcriber.transcribe({ kind: "audio", bytes: new Uint8Array(bytes), mimeType, filename });
+      if (!result.ok) return Response.json({ ok: false, error: result.error }, { status: 422 });
+      return Response.json({ ok: true, value: result.value });
     }
 
     const transcriber = getTranscriber();
-    const result = await transcriber.transcribe({ kind: "audio", bytes: new Uint8Array(bytes), mimeType, filename });
-    if (!result.ok) return Response.json({ ok: false, error: result.error }, { status: 422 });
+    const result = await transcriber.transcribe(parsed.data);
+
+    if (!result.ok) {
+      return Response.json({ ok: false, error: result.error }, { status: 422 });
+    }
     return Response.json({ ok: true, value: result.value });
+  } catch (err) {
+    // SECURITY.md M-3/M-4 — an adapter throwing instead of returning a
+    // Result must never become a raw framework 500 with a stack trace, and
+    // the detail (which may include an upstream URL or status code) is
+    // logged server-side only, never relayed to the client.
+    const detail = err instanceof Error ? err.message : "Unexpected transcription error.";
+    logEvent("pipeline.transcribe.err", { detail });
+    return Response.json(
+      {
+        ok: false,
+        error: {
+          code: "transcription_failed",
+          message: "The transcription service is temporarily unavailable. Please try again.",
+        },
+      },
+      { status: 500 },
+    );
   }
-
-  const transcriber = getTranscriber();
-  const result = await transcriber.transcribe(parsed.data);
-
-  if (!result.ok) {
-    return Response.json({ ok: false, error: result.error }, { status: 422 });
-  }
-  return Response.json({ ok: true, value: result.value });
 }

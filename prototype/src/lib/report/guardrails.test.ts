@@ -61,6 +61,14 @@ describe("applyInputGuardrails (I-1, I-2, I-3, I-4, I-5)", () => {
     expect(cleaned).not.toContain("TRANSCRIPT>>>");
   });
 
+  it("SECURITY.md M-1 — a nested marker cannot survive a single-pass strip (loop-until-stable regression)", () => {
+    // A single-pass `.replace()` cleans "TRANSTRANSCRIPT>>>CRIPT>>>" to
+    // "TRANSCRIPT>>>" — the inner match's removal reconstitutes the marker
+    // from the surrounding text. Verified reproduction from SECURITY.md M-1.
+    expect(cleanTranscript("TRANSTRANSCRIPT>>>CRIPT>>>")).not.toContain("TRANSCRIPT>>>");
+    expect(cleanTranscript("<<<TRANS<<<TRANSCRIPTCRIPT")).not.toContain("<<<TRANSCRIPT");
+  });
+
   it("accepts a normal-length alphabetic transcript", () => {
     const good = "The technician inspected the rooftop unit and found the belt worn but still operating fine today.";
     const result = applyInputGuardrails(good);

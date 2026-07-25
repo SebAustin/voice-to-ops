@@ -25,7 +25,8 @@ export type PipelineErrorCode =
   | "invalid_request"
   | "server_budget_exceeded"
   | "transcription_failed"
-  | "transcription_timeout";
+  | "transcription_timeout"
+  | "structuring_failed";
 
 /**
  * A pipeline-level failure. `stage` names the guardrail id (e.g. `"O-3"`)

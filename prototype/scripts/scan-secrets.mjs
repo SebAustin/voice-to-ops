@@ -5,6 +5,15 @@
  * execution, no external service call, no dependency beyond Node's stdlib
  * (NFR-1, NFR-2).
  *
+ * SECURITY.md M-5 — runnable from either directory: `npm run scan:secrets`
+ * from `prototype/` (the documented day-to-day command), or
+ * `node prototype/scripts/scan-secrets.mjs` from the **repo root** before a
+ * commit — the root run is the one that actually covers `PLAN.md`,
+ * `ASSUMPTIONS.md`, `DEPLOYMENT-CONTEXT.md` and everything under
+ * `hackathon/`, which is exactly where a Day-1 promo code or pasted key
+ * lands (`hackathon/INTEGRATIONS.md` §0). `ROOT = process.cwd()` below picks
+ * up whichever directory the scanner is invoked from.
+ *
  * Patterns (PLAN.md §10):
  *   1. `sk-[A-Za-z0-9]{20,}`                                    — OpenAI-style keys
  *   2. featherless(-|_)?(api)?(-|_)?key\s*[:=]\s*\S+ (ci)        — Featherless key assignment
@@ -48,8 +57,14 @@ const IGNORED_DIR_NAMES = new Set([
  * added in this same working session and not yet `git add`-ed is exactly
  * the file a scan run right before a commit most needs to catch. Still
  * respects `.gitignore` (`--exclude-standard`), so `.env.local` etc. stay
- * excluded. `package-lock.json` is excluded explicitly below — its content
- * is third-party integrity hashes, not this repo's secrets.
+ * excluded. Any `package-lock.json` is excluded explicitly below — its
+ * content is third-party integrity hashes, not this repo's secrets.
+ *
+ * `git ls-files` reports paths relative to the invocation directory, not the
+ * repo root (SECURITY.md M-5): run from `prototype/`, the lockfile is
+ * `"package-lock.json"`; run from the repo root, it is
+ * `"prototype/package-lock.json"`. `endsWith` (not an exact-string compare)
+ * is what makes the exclusion hold in both cases.
  *
  * @returns {string[]} paths relative to ROOT
  */
@@ -64,7 +79,7 @@ function listCandidateFiles() {
   } catch {
     files = walk(ROOT).map((abs) => relative(ROOT, abs));
   }
-  return files.filter((f) => f !== "package-lock.json");
+  return files.filter((f) => !f.endsWith("package-lock.json"));
 }
 
 function walk(dir) {
@@ -89,6 +104,17 @@ function walk(dir) {
  */
 const GENERIC_RULE_ALLOWLIST = [
   { pattern: /^meta-llama\/Llama-3\.3-70B-Instruct$/, reason: "the public Featherless model name, not a secret" },
+  {
+    // SECURITY.md M-5 — belt-and-braces alongside the filename-based
+    // package-lock.json exclusion above: catches an npm integrity hash
+    // (`sha512-<base64>`) wherever one appears, including inside an
+    // npm-shrinkwrap.json or any other lockfile variant not literally named
+    // package-lock.json. `+`, `/` and `=` (valid base64 chars) are outside
+    // the `[A-Za-z0-9_-]` run-extraction charset below, so a real hash is
+    // seen here in `[A-Za-z0-9_-]`-only fragments, not as one full base64 run.
+    pattern: /^sha512-[A-Za-z0-9_-]+$/,
+    reason: "an npm package integrity hash, not a secret",
+  },
 ];
 
 function isAllowlisted(run) {
@@ -178,9 +204,19 @@ function matchesGenericExtension(path) {
 const CONSTANT_NAME_SHAPE = /^[A-Z_]+$/;
 const CAMEL_CASE_WORD_SHAPE = /^[a-z]+(?:[A-Z][a-z]*)*$/;
 const KEBAB_OR_SNAKE_WORD_SHAPE = /^[a-z]+(?:[-_][a-z]+)+$/;
+/** A CSS custom property name (`--color-severity-critical-border`) — this
+ * repo's design tokens, quoted in `design/UX-SPEC.md` and
+ * `hackathon/NATIVE-BUILDER-PLAYBOOK.md`, only surfaced once M-5 fixed root
+ * coverage to actually scan those `.md` files. No real secret starts `--`. */
+const CSS_CUSTOM_PROPERTY_SHAPE = /^--[a-z]+(?:-[a-z0-9]+)*$/;
 
 function looksLikePlainIdentifier(run) {
-  return CONSTANT_NAME_SHAPE.test(run) || CAMEL_CASE_WORD_SHAPE.test(run) || KEBAB_OR_SNAKE_WORD_SHAPE.test(run);
+  return (
+    CONSTANT_NAME_SHAPE.test(run) ||
+    CAMEL_CASE_WORD_SHAPE.test(run) ||
+    KEBAB_OR_SNAKE_WORD_SHAPE.test(run) ||
+    CSS_CUSTOM_PROPERTY_SHAPE.test(run)
+  );
 }
 
 /** Rule 7 — generic high-entropy catch-all, scoped to the file types PLAN.md §10 names. */

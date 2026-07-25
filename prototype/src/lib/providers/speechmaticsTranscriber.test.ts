@@ -109,6 +109,26 @@ describe("speechmaticsTranscriber", () => {
     vi.useRealTimers();
   });
 
+  it("SECURITY.md M-4 — a submission failure never relays the upstream URL or HTTP status to the client", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({}, false, 401));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { speechmaticsTranscriber } = await import("@/lib/providers/speechmaticsTranscriber");
+    const result = await speechmaticsTranscriber.transcribe({
+      kind: "audio",
+      bytes: new Uint8Array([1, 2, 3]),
+      mimeType: "audio/wav",
+      filename: "clip.wav",
+    });
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.message).not.toContain("401");
+      expect(result.error.message).not.toContain("HTTP");
+      expect(result.error.message).not.toContain("asr.api.speechmatics.com");
+    }
+  });
+
   it("rejects fixture input — the live adapter has no fixture concept", async () => {
     const { speechmaticsTranscriber } = await import("@/lib/providers/speechmaticsTranscriber");
     const result = await speechmaticsTranscriber.transcribe({ kind: "fixture", fixtureId: "hvac-001-rtu-critical" });
