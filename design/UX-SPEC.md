@@ -15,6 +15,13 @@ afterward.
 > carry a required `category` and a required verbatim `evidence` span. The report carries a
 > required `unclear[]` array. This document has been reconciled to that contract throughout;
 > anything here that still says otherwise is a bug in this file.
+>
+> **Wireframe-data note (Round 3).** Every number, count and list in the §3 wireframes is
+> **fixture-accurate against the four `AI-QUALITY.md` §3 fixtures at their seeded state** — not
+> illustrative. This matters because `hackathon/NATIVE-BUILDER-PLAYBOOK.md` pastes these blocks
+> verbatim into a Builder-agent prompt, and a wireframe showing counts the data cannot produce
+> teaches the agent to build a screen that never matches its own seed. Seed totals: 4 jobs,
+> 8 findings, **11 action items (all open)**, 4 materials, 5 `unclear` entries.
 
 ---
 
@@ -127,38 +134,66 @@ Desktop-first (primary demo viewport ≥1280px, laptop). Breakpoints noted per s
 Next.js prototype only needs to not visibly break below 1024px (demo-path polish per NG-4),
 but the native.builder real entry should hold to all four (see §9).
 
-### Screen 1 — Dashboard (`/`)
+All data shown below is the **seeded state of the four fixtures** (see the wireframe-data note
+at the top of this file). Nothing here is invented filler.
+
+### Screen 1 — Dashboard (`/`), seeded state
 
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
-│ VOICE-TO-OPS            ▮▮▮ 4 jobs · 7 open actions      [+ New Job] │  ← header, mono job count
+│ VOICE-TO-OPS           ▮▮▮ 4 jobs · 11 open actions      [+ New Job] │  ← header, mono counts
 ├──────────────────────────────────────────────────────────────────────┤
-│  JOB                         STATUS      SEVERITY      OPEN ACTIONS  │  ← column headers, small caps
+│  JOB                          STATUS      SEVERITY      OPEN ACTIONS │  ← column headers, small caps
 │ ──────────────────────────────────────────────────────────────────── │
-│  #0417 · Rooftop AHU-3        ● Ready     ▲ Critical      3          │
-│  Riverside Medical Center · Jul 24                                   │
+│  #0417 · Building B rooftop unit 3   ● Ready  ▲ Critical        6    │
+│  Tuesday call · Jul 24                                               │
 │ ──────────────────────────────────────────────────────────────────── │
-│  #0416 · Split system, Unit B ● Ready     ● Minor         0          │
-│  Harbor Logistics Warehouse · Jul 23                                 │
+│  #0416 · North annex split system    ● Ready  ● Minor           1    │
+│  Quarterly PM · Jul 23                                               │
 │ ──────────────────────────────────────────────────────────────────── │
-│  #0415 · Chiller inspection   ◐ Processing  —             —          │
-│  Oakview Elementary · Jul 25                                         │
+│  #0415 · Retail space rooftop        ● Ready  ▲ Major           3    │
+│  Poor afternoon cooling · Jul 22                                     │
+│ ──────────────────────────────────────────────────────────────────── │
+│  #0414 · Callback, site not identified ● Ready  – No findings   1    │
+│  Fault not reproduced · Jul 21                                       │
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-- Each row = **JobRow** component: job number (mono), title, site/client (muted), date, status
+Row-by-row provenance (this is the check that keeps the numbers honest):
+
+| Row | Fixture | Findings | Worst severity | Open actions |
+|---|---|---|---|---|
+| #0417 | `hvac-001-rtu-critical` | 5 (1 critical, 2 major, 2 minor) | Critical | 6 |
+| #0416 | `hvac-002-routine-pm` | 1 (minor) | Minor | 1 |
+| #0415 | `hvac-003-hypothetical-trap` | 2 (2 major) | Major | 3 |
+| #0414 | `hvac-004-messy-lowinfo` | **0** | **none — see below** | 1 |
+| | | **8 total** | | **11 total** |
+
+- Each row = **JobRow** component: job number (mono), title, context line (muted), date, status
   chip, worst-severity badge, open-action count badge (0 renders muted/gray, not hidden).
 - Row is a single click/tap target (whole row, not just the title) → Job Detail.
 - Sort: newest first, fixed (no sort UI — keep it simple, YAGNI).
-- Empty state replaces the row list (see §5.1). **The dashboard starts genuinely empty** — demo
-  data is loaded only by the explicit "Load demo jobs" action in the empty state, never
-  auto-seeded, so the empty state is a reachable, demonstrable screen rather than dead code.
+- **Severity column, zero-finding jobs (Round 3).** `hvac-004` is a *completed* report with an
+  empty `findings[]`, and it is seeded, so this state is on screen from the first paint — it is
+  not an edge case. It renders the **`JobRow` no-findings treatment**: an en-dash glyph plus the
+  words **"No findings"** in `--color-ink-muted` at `--text-xs`, with **no badge chrome** (no
+  pill background, no border) so it reads as an absence rather than a fourth severity level.
+  `aria-label="No findings recorded"`. This is deliberately distinct from the **`—` placeholder**
+  a `processing` row shows, which means "severity not known yet"; the two must never render
+  identically, because "we found nothing" and "we haven't looked yet" are opposite claims about
+  the same job. A screen-reader user hears "No findings recorded" versus "Severity pending".
+- A fifth row in the `processing` state appears only transiently, while a capture is in flight
+  (status chip `◐ Processing`, severity `—`, open actions `—`). It is not part of the seed; the
+  processing experience is specified in full on Screen 2.
+- Empty state replaces the row list (see §5.1). **The dashboard starts genuinely empty** — the
+  four rows above appear only after the explicit "Load demo jobs" action, never by auto-seeding,
+  so the empty state is a reachable, demonstrable screen rather than dead code.
 
 **Responsive:** ≥1024px table-like rows as above. <768px collapse to stacked cards: status
 chip and severity badge move to a second line under the title; open-action count becomes a
 trailing pill on the same line as status.
 
-### Screen 2 — New Job / Capture (`/jobs/new`)
+### Screen 2 — New Job / Capture (`/jobs/new`), showing `hvac-001`
 
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
@@ -180,14 +215,20 @@ trailing pill on the same line as status.
 │  3. REVIEW  (appears once pipeline reaches "Ready")                  │
 │  ┌─ Transcript ───────────────┐  ┌─ Structured report ─────────────┐│
 │  │ mono, scrollable            │  │ Summary                         ││
-│  │ "Okay so this is the        │  │ ▲ Findings (1 critical, 2 major)││
-│  │  Tuesday call at the...     │  │ Action items (6)                ││
-│  │                             │  │ Materials (3) · Unclear (0)     ││
+│  │ "Okay so this is uh, this   │  │ ▲ Findings 5                    ││
+│  │  is the Tuesday call at     │  │   1 critical · 2 major · 2 minor││
+│  │  the Building B rooftop..." │  │ Action items 6                  ││
+│  │                             │  │ Materials 3 · Unclear 0         ││
 │  └─────────────────────────────┘  └──────────────────────────────────┘│
 │                                            [Discard]   [Save Job →]   │
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
+- Counts are `hvac-001`'s gold exactly: 5 findings (1 critical / 2 major / 2 minor), 6 action
+  items, 3 materials, `unclear` empty. **`Unclear 0` here and "Nothing outstanding." on Screen 3
+  are the same fact rendered twice** — a report with a full set of findings that still admits
+  nothing was left undetermined. `hvac-003` and `hvac-004` are the fixtures that populate that
+  array; see the note under Screen 3.
 - Section 1 and 2 are always visible; section 3 mounts only after the pipeline reaches
   `ready` or `error` (no empty review panel flashing before there's data).
 - **Upload** is the primary, always-visible card. **Record** card only renders after feature
@@ -203,12 +244,12 @@ trailing pill on the same line as status.
 <768px: everything stacks single-column, pipeline stepper switches from horizontal chain to a
 vertical list (icon + label per row) so step labels never truncate.
 
-### Screen 3 — Job Detail / Report (`/jobs/:id`)
+### Screen 3 — Job Detail / Report (`/jobs/:id`), showing `hvac-001` at seeded state
 
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
-│ ← Dashboard   #0417 · Rooftop AHU-3          [Draft Follow-up Email] │
-│ Riverside Medical Center · Jul 24, 2026 · ● Ready                    │
+│ ← Dashboard  #0417 · Building B rooftop unit 3 [Draft Follow-up Email]│
+│ Tuesday call · Jul 24, 2026 · ● Ready                                │
 ├───────────────────────────┬────────────────────────────────────────┤
 │ TRANSCRIPT                 │ SUMMARY                                │
 │ mono, collapsible,         │ prose, 2–4 sentences                   │
@@ -222,6 +263,7 @@ vertical list (icon + label per row) so step labels never truncate.
 │                             │   ❝making a noise I don't love…❞       │
 │                             │ ▲ MAJOR      water_drainage            │
 │                             │   Condensate line partially blocked…   │
+│                             │   ❝the condensate line on the same…❞   │
 │                             │ ▸ +2 more, minor severity              │
 │                             ├────────────────────────────────────────┤
 │                             │ ACTION ITEMS (6 open)                  │
@@ -229,44 +271,81 @@ vertical list (icon + label per row) so step labels never truncate.
 │                             │   ⏱ Immediate                          │
 │                             │ ☐ Send the customer a quote…           │
 │                             │   ⏱ Within 24 hours                    │
-│                             │ ☑ Flush the condensate line — done     │
+│                             │ ☐ Inspect the inducer motor bearing…   │
+│                             │   ⏱ This week                          │
+│                             │ ☐ Flush the blocked condensate line…   │
+│                             │   ⏱ This week                          │
+│                             │ ☐ Clean or replace the flame sensor…   │
+│                             │   ⏱ Next visit                         │
+│                             │ ☐ Fit the missing cover screw…         │
+│                             │   ⏱ Next visit                         │
 │                             ├────────────────────────────────────────┤
 │                             │ MATERIALS (3)                          │
 │                             │ Heat exchanger assembly        1 each  │
 │                             │ Flame sensor                           │
 │                             │ Condensate trap fitting        2 each  │
 │                             ├────────────────────────────────────────┤
-│                             │ NOT DETERMINED ON THIS VISIT (2)       │
-│                             │ · Refrigerant leak location was not…   │
-│                             │ · Economizer condition is unknown…     │
+│                             │ NOT DETERMINED ON THIS VISIT           │
+│                             │ Nothing outstanding.                   │
 └───────────────────────────┴────────────────────────────────────────┘
 ```
 
+- **All six action items render unticked**, because that is the seeded state, and the header
+  therefore reads `(6 open)` — matching the `6` in the #0417 dashboard row exactly. Ticking one
+  moves the header to `(5 open · 1 done)` and the dashboard row to `5`; the done variant
+  (strikethrough, muted, `☑`) is specified in §7 **ActionItemRow** and is not drawn here, so
+  this block cannot drift out of sync with the seed data it depicts.
+- **`hvac-001`'s `unclear[]` is empty**, so this screen shows the UnclearPanel *empty state*:
+  the heading plus "Nothing outstanding." The panel still renders — that is the point of it.
+  For the populated case see `hvac-003` (2 entries: unlocated refrigerant leak, padlocked
+  economizer) and `hvac-004` (3 entries, on a report with zero findings, where this panel is the
+  entire content of the screen).
 - Left column (transcript) is reference material — visually quieter (mono, muted-ink,
   collapsible). Right column is the actionable structured report — this ordering keeps the
   eye on findings/actions, not the raw transcript, matching the actual job-to-be-done.
 - Findings are grouped by severity, **critical and major always expanded**, **minor collapsed
-  by default** under a "+2 more, minor severity" disclosure — keeps a bad rooftop unit from
-  scrolling past the fold.
+  by default** under the "+2 more, minor severity" disclosure (`hvac-001` has exactly 2 minor
+  findings: the carboned flame sensor and the missing disconnect cover screw).
 - **Every finding shows its `category`** as a small mono chip beside the severity badge
   (`safety`, `electrical`, `refrigerant`, `airflow`, `mechanical`, `controls`,
   `water_drainage`, `structural`, `other`) and its **`evidence` span** as a quoted, muted mono
   line under the description. The evidence quote is the visible proof the report is grounded in
-  what was actually said — it is a headline feature, not a debug affordance, and it is the
-  thing a judge should notice.
+  what was actually said — a headline feature, not a debug affordance, and the thing a judge
+  should notice.
 - **Action items show `dueWindow`** as a labelled chip (§8 label table), never an invented
   date. There is no owner — assignment is a dispatcher action that does not exist in this
   scope, and the model is not permitted to guess one.
-- **"NOT DETERMINED ON THIS VISIT"** renders `unclear[]`. It renders **even when empty**
-  (muted "Nothing outstanding.") because its presence is what tells a reader the model was
-  *asked* to admit ignorance. On a low-information report (fixture `hvac-004`: zero findings,
-  zero materials, three unclear entries) this section carries the entire screen, so it must
-  render with the same visual weight as Findings, never as a footnote.
 - Action item checkbox is the only interactive control on this screen besides the email
   button — no inline editing (out of scope, keep it simple).
 
 **Responsive:** ≥1024px two-column as above. <768px single column, transcript becomes a
 collapsed `<details>`-style panel above the report, closed by default (report is priority).
+
+### Screen 3b — Job Detail for a low-information report (`hvac-004`)
+
+The same screen, seeded, showing why the UnclearPanel is not optional:
+
+```
+│ FINDINGS (0)                                                        │
+│ No findings recorded on this visit.                                 │
+│─────────────────────────────────────────────────────────────────────│
+│ ACTION ITEMS (1 open)                                               │
+│ ☐ Schedule a return visit while the reported fault is present…      │
+│   ⏱ Next visit                                                      │
+│─────────────────────────────────────────────────────────────────────│
+│ MATERIALS (0)      No materials logged.                             │
+│─────────────────────────────────────────────────────────────────────│
+│ NOT DETERMINED ON THIS VISIT (3)                                    │
+│ · The site and unit were not identified in the dictation.           │
+│ · The reported fault could not be reproduced; the equipment was      │
+│   running normally on arrival.                                      │
+│ · A noise was heard once but stopped and could not be repeated.     │
+```
+
+Without the bottom section this screen is three empty states and a single checkbox — it reads
+as a broken render rather than as the honest result it is. With it, it reads as a technician
+saying "I looked, here's what I couldn't determine", which is the product's whole grounding
+argument made visible.
 
 ### Screen 4 — Email Draft (slide-over panel)
 
@@ -351,7 +430,8 @@ Builder-agent prompt ("use these exact custom properties in `index.css`").
 **Three severity triples, matching the three-value enum exactly.** A fourth triple would be
 dead CSS. (`major` reuses the amber values previously labelled `high`; `minor` reuses the blue
 values previously labelled `low`; the yellow `medium` triple was deleted when the enum narrowed
-— see PLAN.md ADR-0.)
+— see PLAN.md ADR-0.) The zero-findings row treatment (§3 Screen 1) intentionally uses **no**
+severity token — it is `--color-ink-muted` text, so it can never be mistaken for a severity.
 
 Contrast verified via WCAG relative-luminance formula: ink/bg = 15.5:1, ink-muted/bg = 7.0:1,
 accent-strong+white text = 5.8:1 (AA text), accent+white = 3.6:1 (AA non-text/UI-component
@@ -549,7 +629,11 @@ border + checkmark icon, `role="status"`, `aria-live="polite"`.
   an icon (▲ critical, ▲ major, ● minor) *and* the severity word. Critical and major share the
   ▲ glyph deliberately — they are both "attention" classes and are separated by the word and
   the color, while minor takes ●; no state is ever distinguishable by color alone. Status uses
-  ✓/◐/○/✕. A grayscale screenshot of the dashboard must still be fully legible.
+  ✓/◐/○/✕. The zero-findings row treatment is text-only and carries no color meaning at all.
+  A grayscale screenshot of the dashboard must still be fully legible.
+- **Absence vs. unknown must be distinguishable non-visually.** A `Ready` job with no findings
+  exposes `aria-label="No findings recorded"`; a `processing` job exposes
+  `aria-label="Severity pending"`. Never let both collapse to a bare "dash".
 - **Keyboard navigation**: full task completion without a mouse.
   - Dashboard: `Tab` moves row to row (rows are `<a>`/button-role, not `<div onClick>`);
     `Enter`/`Space` opens Job Detail.
@@ -598,11 +682,11 @@ border + checkmark icon, `role="status"`, `aria-live="polite"`.
 | **EvidenceQuote** | — | static / truncated over 200 chars with "show full quote" | `❝{evidence}❞` in muted mono beneath the finding description. This is the grounding proof; never hide it behind a toggle |
 | **StatusChip** | draft / processing / ready / error | static; `processing` gets a subtle pulse (respects reduced-motion) | "Ready" not "Complete" (matches pipeline step 4 label) |
 | **PipelineStepper** | 4-step horizontal (desktop) / vertical (mobile) | pending / active / done / error per step (§5.2) | See §5.2 exact copy; elapsed counter after 8 s on the structuring step; "(retrying)" suffix on retry |
-| **JobRow** | table row (desktop) / card (mobile) | default / hover (bg-inset) / focus-visible / visited (no distinct style — not needed) | Title = inspection subject, not "Job #0417" alone — number is secondary/mono |
+| **JobRow** | table row (desktop) / card (mobile) | default / hover (bg-inset) / focus-visible / **no-findings** (Ready + `findings.length === 0`: severity cell renders "– No findings", muted, no badge chrome, `aria-label="No findings recorded"`) / **severity-pending** (processing: "—", `aria-label="Severity pending"`) | Title = inspection subject, not "Job #0417" alone — number is secondary/mono. The two dash-like states above must never render identically |
 | **FindingCard** | grouped by severity | default / expanded / collapsed (**minor-severity group only**) / unverified-quote warning | Reading order: description (what) → severity badge (how bad) → category chip (what kind) → evidence quote (the proof) |
-| **ActionItemRow** | open / done | default / hover / focus-visible / done (strikethrough text, muted) | "[Imperative action] ⏱ [due-window label]" — **no owner, no absolute date, no empty-state dashes** |
+| **ActionItemRow** | open / done | default / hover / focus-visible / done (strikethrough text, muted, `☑`) | "[Imperative action] ⏱ [due-window label]" — **no owner, no absolute date, no empty-state dashes** |
 | **MaterialsTable** | — | default / empty ("No materials logged.") | Item, quantity, unit — quantity right-aligned mono. When `quantity`/`unit` are absent the cells are **blank**, never "—", "0", or "N/A" (mirrors the schema's omit-don't-guess rule) |
-| **UnclearPanel** | — | default / empty ("Nothing outstanding.") | Renders `unclear[]` under "Not determined on this visit". Always present on a report; carries the whole screen on a low-information report |
+| **UnclearPanel** | — | default / empty ("Nothing outstanding.") | Renders `unclear[]` under "Not determined on this visit". Always present on a report; carries the whole screen on a low-information report (§3 Screen 3b) |
 | **TranscriptPanel** | inline (desktop) / collapsible `<details>` (mobile) | default / loading (skeleton lines) / empty | Mono font signals "verbatim," distinguishing it from the structured prose report |
 | **EmailDraftPanel** | slide-over (desktop) / bottom sheet (mobile) | opening / open / closing; field-level default/focus/error | See §3 Screen 4 copy |
 | **Toast/InlineAlert** | success / error / warning | entering / visible / exiting | Short, declarative: "Job saved.", "Copied to clipboard.", "Transcription failed." |
@@ -620,6 +704,8 @@ border + checkmark icon, `role="status"`, `aria-live="polite"`.
 | Dashboard empty state secondary | "Load demo jobs" |
 | Dashboard reset control | "Reset demo data" |
 | Dashboard header stat | "{n} jobs · {n} open actions" |
+| **Job row, Ready with zero findings** | **"– No findings"** (muted, no badge; SR: "No findings recorded") |
+| **Job row, still processing** | **"—"** (SR: "Severity pending") |
 | New Job CTA | "+ New Job" |
 | Pipeline step 1 | "Uploading audio…" |
 | Pipeline step 2 | "Transcribing with Speechmatics…" |
@@ -639,6 +725,8 @@ border + checkmark icon, `role="status"`, `aria-live="polite"`.
 | Due window — `within_24h` | "Within 24 hours" |
 | Due window — `within_7d` | "This week" |
 | Due window — `next_visit` | "Next visit" |
+| Action items header, all open | "ACTION ITEMS ({n} open)" |
+| Action items header, some done | "ACTION ITEMS ({n} open · {m} done)" |
 | Findings, minor disclosure | "+{n} more, minor severity" |
 | Findings empty | "No findings recorded on this visit." |
 | Materials empty | "No materials logged." |
@@ -664,7 +752,8 @@ step; this section is what the playbook should quote directly.
   severity, each with a category chip and a quoted evidence line → Action Items with checkboxes
   and a due-window chip → Materials table → Not determined on this visit"*) without translation
   work. **These blocks are contract-accurate as of ADR-0** — three severities, no owner, no
-  absolute dates — so pasting them cannot reintroduce a field the schema removed.
+  absolute dates — **and data-accurate as of Round 3**: every count matches the seeded fixture
+  it depicts, so the agent cannot learn a screen its own seed data can never produce.
 - **§4 tokens become the design-system prompt appendix.** Hand the Builder agent the literal
   CSS custom-property block in §4.1–4.3 and instruct it to define these in `index.css` /
   Tailwind theme config before generating components — this keeps native.builder's output from
@@ -676,8 +765,12 @@ step; this section is what the playbook should quote directly.
   distinct error copy blocks (§5.3) and the separate warning state (§5.3b) — an unqualified
   "build a processing screen" prompt will only produce the happy path.
 - **The `unclear[]` panel and the evidence quote are not optional.** A prompt that omits them
-  produces a screen that looks broken on a low-information report (one of the four demo
-  fixtures) and quietly discards the product's grounding story. Prompt for both by name.
+  produces a screen that looks broken on a low-information report (§3 Screen 3b, one of the four
+  demo fixtures) and quietly discards the product's grounding story. Prompt for both by name.
+- **Prompt for the zero-findings row treatment explicitly.** One of the four seeded jobs has no
+  findings; a Builder agent left to its own devices will either render a blank cell or invent a
+  fourth "None" severity badge. Both are wrong — §7 JobRow specifies the muted text treatment
+  and the two distinct `aria-label`s.
 - **Audio capture fallback is a hard constraint on the prompt, not an implementation detail.**
   Per DEPLOYMENT-CONTEXT.md §2.4/§4 (risk #3), always prompt for the **UploadDropzone first,
   RecordButton second, explicitly conditional on feature detection** — never prompt "build a
@@ -711,10 +804,12 @@ portable CSS custom properties. The report surface renders **every** field the s
 including `category`, the verbatim `evidence` quote, the `dueWindow` chip and the `unclear[]`
 panel — because a field with no UI surface is a field the demo cannot show and nobody has an
 incentive to get right. Every screen is specified across empty / processing / error / warning /
-success states; the 4-step pipeline stepper (§5.2) is the demo's centerpiece and is fully
-specified down to per-step ARIA labels. Accessibility target is WCAG 2.1 AA with computed
-contrast ratios for the core ink/bg/accent pairs (§4.1, §6). Two flagged open risks:
-(1) severity tint-pair contrast ratios beyond the two worked examples should get a final
-automated check before ship, and (2) if native.builder's real entry adopts Supabase for
-persistence, the dashboard's open-action-count refresh behavior needs re-validation against
-that data layer, not assumed identical to the prototype's local-state version.
+success states, and every count in every wireframe is fixture-accurate against the seeded data
+(4 jobs, 8 findings, 11 open action items, 4 materials, 5 unclear entries). The 4-step pipeline
+stepper (§5.2) is the demo's centerpiece and is fully specified down to per-step ARIA labels.
+Accessibility target is WCAG 2.1 AA with computed contrast ratios for the core ink/bg/accent
+pairs (§4.1, §6). Two flagged open risks: (1) severity tint-pair contrast ratios beyond the two
+worked examples should get a final automated check before ship, and (2) if native.builder's real
+entry adopts Supabase for persistence, the dashboard's open-action-count refresh behavior needs
+re-validation against that data layer, not assumed identical to the prototype's local-state
+version.

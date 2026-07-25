@@ -8,7 +8,16 @@ It defines the output contract, the prompts, the eval set with gold outputs, the
 metrics. The `builder` should be able to implement from this without further design decisions.
 
 Companion docs: `REQUIREMENTS.md` (FR-3, FR-4, FR-10, NFR-5, NFR-7), `ASSUMPTIONS.md` (A-1, A-7),
-`DEPLOYMENT-CONTEXT.md` (§2.3, §2.5 — the client-side-secrets open question).
+`DEPLOYMENT-CONTEXT.md` (§2.3, §2.5 — the client-side-secrets open question), `PLAN.md` (ADR-0 for the
+contract decision, §4.4 for guardrail execution order and the timeout/retry budget).
+
+> **Reconciled 2026-07-25 (Round 3) with `PLAN.md`.** Four things in this file had gone stale relative to
+> the plan and are corrected below: (1) §1.1's "update REQUIREMENTS.md or reject" action is **resolved** —
+> the deviation was adopted; (2) §2.5's optional LLM polish pass is **not implemented in the prototype**
+> and is a build-week experiment only; (3) §5.3's client-timeout figure is superseded by `PLAN.md` §4.4's
+> full budget (35 s per model call / 80 s server request / 90 s client abort); (4) §7's handover checklist
+> items that are now done are ticked. Where this file and `PLAN.md` disagree, `PLAN.md` wins — see its
+> precedence rule.
 
 ---
 
@@ -31,18 +40,21 @@ endpoint (unauthenticated, no cost, no key).
 | Billing model for the $25 partner credit | VERIFIED (likely mapping) | "Feather Per-Request": prepaid credits, `input_tokens × input_price + output_tokens × output_price`, only successful requests charged, credits do not expire |
 | Token counting | VERIFIED | `POST /v1/tokenize` exists — use it to measure the real prompt size instead of guessing |
 
-`FEATHERLESS_MODEL` in `.env.example` currently reads `meta-llama/Meta-Llama-3.1-8B-Instruct`.
-**Change the default to `meta-llama/Llama-3.3-70B-Instruct`.** An 8B model will not hold this schema
-reliably; it is the wrong starting point for a demo whose whole value is structuring fidelity.
+~~`FEATHERLESS_MODEL` in `.env.example` currently reads `meta-llama/Meta-Llama-3.1-8B-Instruct`.~~
+**DONE (Round 2).** The default is now `meta-llama/Llama-3.3-70B-Instruct` in `DEPLOYMENT-CONTEXT.md`
+§1.2 and `PLAN.md` §4.6. An 8B model will not hold this schema reliably; it was the wrong starting point
+for a demo whose whole value is structuring fidelity. `Qwen/Qwen3-32B` is the pre-agreed fallback,
+switchable by one env var.
 
 ---
 
 ## 1. The structuring contract
 
-### 1.1 Deviation from `REQUIREMENTS.md` FR-3 — read this first
+### 1.1 Deviation from `REQUIREMENTS.md` FR-3 — **RESOLVED, deviation adopted**
 
-FR-3 sketches `severity: low|medium|high|critical`, `actionItems[].owner?`, `actionItems[].dueDate?`.
-This spec **intentionally deviates**. Rationale, so the change is auditable rather than accidental:
+FR-3 originally sketched `severity: low|medium|high|critical`, `actionItems[].owner?`,
+`actionItems[].dueDate?`. This spec **intentionally deviates**. Rationale, so the change is auditable
+rather than accidental:
 
 | FR-3 sketch | This spec | Why |
 |---|---|---|
@@ -52,8 +64,12 @@ This spec **intentionally deviates**. Rationale, so the change is auditable rath
 | — | added `evidence` (required per finding) | The single highest-leverage anti-hallucination device: forces the model to name the transcript span it is relying on, and makes grounding mechanically checkable. |
 | — | added `unclear[]` | Gives the model a legal place to put "I don't know", which is what stops it from inventing findings when the transcript is thin. |
 
-Action: update `REQUIREMENTS.md` FR-3 to match this contract, or explicitly reject this deviation.
-Do not ship two contradictory schemas.
+~~Action: update `REQUIREMENTS.md` FR-3 to match this contract, or explicitly reject this deviation.~~
+**RESOLVED 2026-07-25 — deviation adopted.** Decided in `PLAN.md` **ADR-0**; `REQUIREMENTS.md` FR-3 and
+FR-6 were edited to match and a changelog entry records it. `design/UX-SPEC.md` was swept in the same pass
+(ten knock-on locations: severity tokens, badge variants, an owner name and an absolute date sitting in a
+wireframe, and the now-impossible "No due date" microcopy). **§1.2/§1.7 below is the single authoritative
+schema.** There are no longer two contradictory schemas in the repo.
 
 ### 1.2 JSON schema (the contract the model must emit)
 
@@ -236,6 +252,11 @@ export type StructuredReport = z.infer<typeof structuredReportSchema>;
 `.strict()` on every object is deliberate — an unexpected key means the model drifted from the contract
 and we want to know, not silently absorb it.
 
+> **Zod 4 note (`PLAN.md` P7).** The snippet above compiles under Zod 4 but uses the *legacy* API:
+> `.strict()` is superseded by `z.strictObject()`, and `z.number().int()` by `z.int()`. The
+> implementation in `src/lib/report/schema.ts` ports it to the current API with identical semantics.
+> The port is deliberate, not drift.
+
 ---
 
 ## 2. Prompt design
@@ -399,6 +420,10 @@ information that is not in the transcript. Omit optional keys whose values are n
 `findings[2].severity: invalid enum value 'high' (expected critical|major|minor)`.
 Cap at 10 issues to bound the token cost.
 
+**Budget (`PLAN.md` §4.4):** this repair is the **only** retry. A structuring request issues **at most 2
+model calls** — the initial call plus one repair — and the O-11 truncation retry *is* that repair rather
+than an extra call. A second failure blocks (O-6).
+
 ### 2.4 `response_format` — an experiment, not a dependency
 
 On Aug 3, once a key exists, run one A/B on fixture `hvac-001`:
@@ -413,11 +438,11 @@ runs, and latency delta. Adopt B **only** if it strictly dominates. Log the resu
 
 ### 2.5 Email draft — the AI-fit call
 
-**Default: the follow-up email is a deterministic template, not an LLM call.** Rendering typed data into
-prose is a solved problem; a second model call there buys nothing and costs latency, money, and a second
-hallucination surface on content a customer will read. It also violates the grounding guarantee we just
-spent a whole schema establishing: the report is validated, the email would not be. FR-7 already says
-"template-based" — that is the right call and this spec keeps it.
+**Default, and the only path built in the prototype: the follow-up email is a deterministic template, not
+an LLM call.** Rendering typed data into prose is a solved problem; a second model call there buys nothing
+and costs latency, money, and a second hallucination surface on content a customer will read. It also
+violates the grounding guarantee we just spent a whole schema establishing: the report is validated, the
+email would not be. FR-7 says "template-based" — that is the right call and this spec keeps it.
 
 Template (pure function, unit-testable, zero network):
 
@@ -447,9 +472,16 @@ Recommended actions:
 Please reply to confirm how you would like to proceed.
 ```
 
-**Optional LLM polish pass** (behind `EMAIL_POLISH=true`, default off). Only justified if the demo needs a
-warmer register. It receives the *rendered template*, not the transcript, and is forbidden from adding
-facts:
+> **Scope note (Round 3).** The optional LLM polish pass below is **a build-week experiment and is NOT
+> implemented in the prototype.** `REQUIREMENTS.md` FR-7 and `PLAN.md` §1.1 place it explicitly out of
+> scope: there is no `EMAIL_POLISH` env var, no `/api/polish` route, no milestone and no baseline for it
+> in the prep phase. It was previously configured and baselined without ever being built — a flag with no
+> implementation behind it. The specification is retained here because it is the right design *if* the
+> experiment is ever run in-window; nothing in the prototype should read it as a requirement.
+
+**Optional LLM polish pass** (build-week experiment only — see the scope note above). Only justified if
+the demo needs a warmer register. It receives the *rendered template*, not the transcript, and is
+forbidden from adding facts:
 
 ```text
 You rewrite a field-service report email so it reads naturally to a building manager who is not a
@@ -468,10 +500,11 @@ EMAIL TO REWRITE:
 EMAIL>>>
 ```
 
-Guardrail on the polish pass: a post-check asserts every `finding.description` head-noun, every
-`material.item`, and every quantity from the report still appears in the polished output; if any is
-missing, **discard the polished version and fall back to the template silently**. The template is always
-correct, so the fallback is free.
+Guardrail on the polish pass, if it is ever run: a post-check asserts every `finding.description`
+head-noun, every `material.item`, and every quantity from the report still appears in the polished output;
+if any is missing, **discard the polished version and fall back to the template silently**. The template is
+always correct, so the fallback is free — which is also why the template is the only thing the prototype
+ships.
 
 ---
 
@@ -483,6 +516,10 @@ Four fixtures. Each block below is a complete fixture file — the builder lifts
 
 No PII: no personal names, phone numbers, email addresses, street addresses, or company names appear in
 any transcript or gold output. Sites are referred to by generic labels.
+
+Seed totals across the four fixtures, for anyone building a dashboard against them: **8 findings, 11
+action items, 4 materials, 5 `unclear` entries.** `design/UX-SPEC.md` §3 wireframes are drawn to these
+exact numbers.
 
 ### 3.1 `hvac-001-rtu-critical` — rich, high-severity, all arrays populated
 
@@ -781,8 +818,9 @@ contactor is fine; no oil at the service valves), and a **blocked inspection** t
 | all three due-window branches | ✓ | ✓ (stated) | ✓ (derived + default) | ✓ (default) |
 
 `hvac-005` (audio) is not in scope for this doc — Speechmatics accuracy is a separate eval and is
-unvalidated until a live key exists (`REQUIREMENTS.md` R-4). The four transcripts above should also be
-recorded as audio during build week so the STT leg can be spot-checked against known-good text.
+unvalidated until a live key exists (`REQUIREMENTS.md` R-4). The four transcripts above are recorded as
+audio **on Aug 3, in-window** — not during prep — and the reasons (they need the user's own voice, and
+transcribing them needs a key that does not yet exist) are recorded in `ASSUMPTIONS.md` A-13.
 
 ---
 
@@ -790,6 +828,11 @@ recorded as audio during build week so the STT leg can be spot-checked against k
 
 Severity column: **BLOCK** = the pipeline stops and the UI shows an error; **RETRY** = one repair attempt
 then BLOCK; **WARN** = the report renders with a visible badge and a logged warning.
+
+> **Execution order.** The tables below identify guardrails by id, **not** by run order. The authoritative
+> run order is `PLAN.md` §4.4: **O-11 first** (a truncated response is a budget failure, not a schema
+> failure, and diagnosing it as the latter spends the single repair on a prompt that cannot fix it), then
+> O-1 → O-2 → O-3 → O-4 → O-5, then the non-blocking post-checks O-9, O-10, O-7, O-8.
 
 ### 4.1 Input boundary (before any model call)
 
@@ -801,7 +844,9 @@ then BLOCK; **WARN** = the report renders with a visible badge and a logged warn
 | I-4 | Reject transcripts that are >60% non-alphabetic | BLOCK | Catches a garbage/binary paste before it becomes a $-cost call. |
 | I-5 | Prompt-injection containment | design | Transcript is confined between `<<<TRANSCRIPT` / `TRANSCRIPT>>>` markers in the *user* message; the system prompt states the transcript is data (rule 14). Strip any literal occurrence of the markers from the input so the boundary cannot be closed early. |
 | I-6 | No tools, no function calling, no retrieval, no URL fetching on this call | design | The blast radius of a successful injection is therefore capped at "produces a wrong report", which the schema + grounding checks then catch. Flag to `security-auditor` for confirmation. |
-| I-7 | Per-session call cap in dev (`MAX_LLM_CALLS_PER_SESSION = 25`) | BLOCK | Protects the $25 Featherless credit from a render loop. Logs remaining budget. |
+| I-7 | Per-session call cap in dev (`MAX_LLM_CALLS_PER_SESSION = 25`) | BLOCK | Protects the $25 Featherless credit from a render loop. Logs remaining budget. **Single owner: `src/lib/providers/httpClient.ts` (PLAN.md M5)** — it is a transport-layer counter, not a per-request input check, and must not be duplicated in `guardrails.ts`. |
+
+I-1 through I-6 are owned by `src/lib/report/guardrails.ts` (PLAN.md M2).
 
 ### 4.2 Output boundary (FR-4)
 
@@ -816,8 +861,11 @@ then BLOCK; **WARN** = the report renders with a visible badge and a logged warn
 | O-7 | Grounding check G-1 (see §4.3) | WARN | Per-finding "unverified quote" badge; report still renders. |
 | O-8 | Grounding check G-2 (see §4.3) | WARN | Report-level "low grounding" banner. |
 | O-9 | `dueWindow` disagrees with the §1.6 derivation and no timeframe was stated | auto-correct + WARN | Deterministic rule wins; log the disagreement — a rising rate here means the prompt is drifting. |
-| O-10 | PII scan of the output (email / phone / `Mr|Mrs|Ms|Dr` + capitalized token) | WARN + redact | Redact to `[redacted]` before render. Violates R10; log every hit. |
-| O-11 | Output token count ≥ `max_tokens` (truncated generation) | RETRY | Detect via `finish_reason === "length"`. A truncated JSON is not a schema problem, it is a budget problem — retry with `max_tokens` raised once to 1800. |
+| O-10 | PII scan of the output (email / phone / `Mr\|Mrs\|Ms\|Dr` + capitalized token) | WARN + redact | Redact to `[redacted]` before render. Violates R10; log every hit. |
+| O-11 | Output token count ≥ `max_tokens` (truncated generation) | RETRY | Detect via `finish_reason === "length"`. A truncated JSON is not a schema problem, it is a budget problem — **check this first (see the execution-order note above)** and retry with `max_tokens` raised once to 1800. That retry consumes the single repair; there is no third call. |
+
+`RETRY` appears against several ids, but the pipeline as a whole spends **at most one** repair call —
+whichever check trips first owns it.
 
 ### 4.3 Transcript-grounding heuristics
 
@@ -855,7 +903,7 @@ smoke alarm for wholly-fabricated findings, not a paraphrase detector. Tune it o
 
 ### 4.4 Fixture hygiene (automated test)
 
-`fixtures.test.ts` asserts, for every fixture file:
+`fixtures.test.ts` asserts, for every fixture file **under `prototype/fixtures/`**:
 
 1. No email address, phone-number, or postcode pattern in `transcript` or anywhere in `gold`.
 2. Every `gold.findings[].evidence` satisfies `isEvidenceGrounded(evidence, transcript)` — **the gold
@@ -865,7 +913,9 @@ smoke alarm for wholly-fabricated findings, not a paraphrase detector. Tune it o
 5. Finding ids are `F1..Fn` sequential; action ids `A1..An` sequential; all `relatedFindingIds` resolve.
 
 This test is the cheapest one in the suite and catches the failure mode where someone edits a transcript
-and quietly invalidates a gold quote.
+and quietly invalidates a gold quote. **Deliberately-invalid payloads therefore must not live under
+`fixtures/`** — they belong in `src/lib/report/__fixtures__/malformed/` (`PLAN.md` §4.3), or this test and
+the guardrail tests would cancel each other out.
 
 ### 4.5 Mock-mode determinism (NFR-7)
 
@@ -874,6 +924,11 @@ transformation. It must **not** attempt rule-based extraction — a mock that "s
 gives false confidence and diverges from the gold the evals grade against. For an unknown transcript in
 mock mode, return a fixed `no-match` report with an empty findings array and one `unclear` entry, and log
 `[MOCK] no fixture matched`.
+
+**Corollary nobody should forget:** because mock output *is* the gold, every Gate A threshold below
+passes trivially in mock mode. A green mock run says nothing about model quality (`PLAN.md` RK-6). The
+grader is therefore validated against 8 deliberately-perturbed reports, not against fixtures it cannot
+fail.
 
 ---
 
@@ -962,25 +1017,37 @@ A full eval suite (4 fixtures × 3 runs) ≈ **$0.02**. The whole $25 Featherles
 **16,000 structuring calls** — cost is not a constraint here, and no prompt-compression work is
 justified. Spend the tokens on the worked example and the rules; they are what buys accuracy.
 
-Latency targets (serverless 70B, non-streaming):
+**Latency targets and the timeout budget (superseded and restated, Round 3).** The earlier "45 s client
+timeout" figure in this section assumed a single attempt and is **superseded by `PLAN.md` §4.4**, which
+budgets the whole request including the repair:
 
-| Metric | Target | Hard limit |
+| Metric | Target | Enforced limit |
 |---|---|---|
-| Structuring p50 | ≤ 12 s | — |
-| Structuring p95 | ≤ 25 s | 45 s client timeout, then BLOCK with a retry affordance |
-| Retry path p95 | ≤ 45 s total | 75 s |
-| Email template render | ≤ 5 ms | it is a pure function |
-| Optional email polish p95 | ≤ 10 s | 20 s, then silently fall back to the template |
+| Structuring p50, single call | ≤ 12 s | — |
+| Structuring p95, single call | ≤ 25 s | **35 s abort per model call** (server-side) |
+| Full request incl. one repair | ≤ 70 s of model time | **80 s server request budget**, then BLOCK |
+| Client-observed | — | **90 s abort**, then a visible error with a retry affordance |
+| Email template render | ≤ 5 ms | it is a pure function, zero network |
+
+35 s × 2 calls = 70 s of model time, which is what the 75 s retry-path figure in earlier drafts was
+reaching for; the 80 s / 90 s request and client figures are the authoritative outer bounds. The old
+"optional email polish p95" row is deleted along with the unbuilt feature (§2.5 scope note).
+
+**Escalation rule (Round 3):** if the Day-1 baseline shows **p50 or observed max for a single call
+exceeding 30 s**, change the **model** (`Qwen/Qwen3-32B` — cheaper *and* faster) before touching any
+timeout. Raising timeouts to accommodate a slow model hides the problem and makes the demo feel broken;
+`PLAN.md` RK-9 carries the same rule.
 
 Because p50 is >10 s, the UI must show determinate progress ("transcribing → structuring → validating"),
-not a spinner. If the demo feels slow on Aug 8, the fix is `qwen3-32b` (cheaper *and* faster), not
-prompt surgery.
+not a spinner. Statistics are computed from `evals/results/*.json` by `evals/latency.ts`, never read off
+the UI timer, and a p95 is not reported below n = 40 (`PLAN.md` §7).
 
 ### 5.4 Baseline
 
 Before any tuning, record a baseline on Day 1 of the window with `meta-llama/Llama-3.3-70B-Instruct`, the
-§2.2 prompt as written, and no retry. Every later change is measured against that row. Without a
-baseline, "the prompt got better" is an opinion.
+§2.2 prompt as written, and **no retry, no O-9 auto-correction, no grounding correction**. Every later
+change is measured against that row. Without a baseline, "the prompt got better" is an opinion. The full
+baseline definition, including the separate rules-based-extractor control, is `PLAN.md` §7.
 
 ---
 
@@ -1004,22 +1071,34 @@ three-value rubric rather than a free-text judgement so that it can actually be 
 one thing — messy speech in, validated typed data out — and everything downstream treats its output as
 untrusted until the schema and the grounding checks have passed.
 
+This claim is **tested, not asserted**: `PLAN.md` §7 SC-B1 runs a good-faith keyword extractor through
+the same grader on the same four fixtures, and states in advance that if the extractor does *not* fail
+fixtures 003 and 004, this section is wrong and the design changes.
+
 ---
 
 ## 7. Handover checklist for `builder`
 
-- [ ] `lib/report/schema.ts` — §1.7 Zod schema, exported types, enum constants.
+- [ ] `lib/report/schema.ts` — §1.7 Zod schema, exported types, enum constants (ported to Zod 4's
+      `z.strictObject()` / `z.int()`, per the note under §1.7).
 - [ ] `lib/report/prompts.ts` — §2.2 system prompt, user template, §2.3 retry template as exported consts.
-- [ ] `lib/report/guardrails.ts` — §4.1 input checks, §4.2 output pipeline, §4.3 grounding helpers.
-- [ ] `lib/report/emailTemplate.ts` — §2.5 pure template renderer (default path, no LLM).
+- [ ] `lib/report/guardrails.ts` — §4.1 input checks **I-1..I-6 only** (I-7 belongs to `httpClient.ts`),
+      §4.2 output pipeline in the `PLAN.md` §4.4 execution order, §4.3 grounding helpers.
+- [ ] `lib/report/emailTemplate.ts` — §2.5 pure template renderer. This is the *only* email path; the
+      polish pass is not implemented.
 - [ ] `fixtures/hvac-00{1,2,3,4}.json` — §3 blocks lifted verbatim.
 - [ ] `evals/grade.ts` + `evals/run.ts` — §5.1 grader, §5.2 gates, JSON result output.
 - [ ] `tests/fixtures.test.ts` — §4.4 hygiene assertions.
 - [ ] `tests/guardrails.test.ts` — malformed-output rejection (satisfies Success Criterion 3): missing
       required key, bad enum, `null` value, extra key, unresolvable `relatedFindingIds`, non-JSON prose,
-      fenced JSON, truncated JSON.
-- [ ] `.env.example` — change `FEATHERLESS_MODEL` default to `meta-llama/Llama-3.3-70B-Instruct`.
-- [ ] `REQUIREMENTS.md` FR-3 — reconcile with §1.1 or record the rejection.
+      fenced JSON, truncated JSON. Payloads live in `src/lib/report/__fixtures__/malformed/`, **not**
+      under `fixtures/` (§4.4).
+- [x] `.env.example` — `FEATHERLESS_MODEL` default changed to `meta-llama/Llama-3.3-70B-Instruct`.
+      **Done (Round 2)** — `DEPLOYMENT-CONTEXT.md` §1.2 and `PLAN.md` §4.6.
+- [x] `REQUIREMENTS.md` FR-3 — reconciled with §1.1. **Done (Round 2)** — deviation adopted via
+      `PLAN.md` ADR-0; FR-3/FR-6/FR-7 edited, changelog recorded, `design/UX-SPEC.md` swept in the same
+      pass.
 
 Open items owned by the AI PM during build week: the §2.4 `response_format` A/B, the Day-1 baseline
-(§5.4), and a Speechmatics accuracy spot-check once the four transcripts exist as audio.
+(§5.4), and a Speechmatics accuracy spot-check once the four transcripts exist as audio (Aug 3,
+`ASSUMPTIONS.md` A-13).

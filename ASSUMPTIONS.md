@@ -148,12 +148,23 @@ exclusive.**
 - Why: The Free plan is 50 one-time credits and **1 project** (DEPLOYMENT-CONTEXT §2.8). That means there is
   no free scratch project for Day-1 capability testing, and every verification prompt consumes the same
   credit pool as the build. Discovering this at 09:00 on Aug 3 costs the most valuable hours of the window.
+- **Second, independent reason to prefer the paid tier: the Free plan has no version revert.** Per
+  DEPLOYMENT-CONTEXT §2.2, snapshot/revert is a paid-plan feature. In a one-week solo build where the
+  Builder agent regenerates whole components from a single prompt, "undo a bad generation" is not a
+  convenience — it is the difference between losing ten minutes and losing an evening. A regression on Aug 8
+  with no revert is a worse outcome than $20.
 - Impact: The user makes one call before the window opens: (a) stay Free — then V1–V4 run inside the real
-  entry project against an explicit credit budget (8 credits verification / 35 build / 7 slack), or (b) buy
-  the $20 Builder plan — 100 credits/month, multiple projects, version revert, and no branding on the
-  published app. This is also the pre-authorization that unblocks A-8 if publishing turns out to need a paid
-  tier.
+  entry project against an explicit credit budget (**8 credits verification / 35 build / 7 slack**), with no
+  revert safety net — or (b) buy the $20 Builder plan: 100 credits/month, multiple projects, version revert,
+  and no Natively branding on the published app. This is also the pre-authorization that unblocks A-8 if
+  publishing turns out to require a paid tier.
+- **Overrun trigger (make this mechanical, not a judgement call):** track credits spent during V1–V4. **The
+  moment verification passes 8 credits, stop and take one of two actions — execute the A-14 upgrade, or stop
+  verifying entirely and fall to `PLAN.md` §5.2 rung 3 (pre-computed pipeline).** Do not keep verifying "just
+  one more prompt" out of the build budget; that is how a week-long build arrives at Aug 8 with 6 credits
+  left and an unfinished dashboard. The same trigger applies to the build budget: past 35 build credits,
+  scope is cut per `PLAN.md` §8's cut order rather than credits borrowed from slack.
 - Impact on budget: option (b) is a $20 spend **inside** the window, which C-4 permits only with explicit
   user approval — hence deciding it in advance rather than mid-build.
-- Override: If the user declines any spend, option (a) is fully workable; the credit budget above is then a
-  hard constraint and `TIMELINE.md` must treat regenerations as expensive.
+- Override: If the user declines any spend, option (a) is fully workable; the credit budget above then
+  becomes a hard constraint and `TIMELINE.md` must treat regenerations as expensive.

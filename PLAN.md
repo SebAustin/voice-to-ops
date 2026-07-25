@@ -1,13 +1,13 @@
 # PLAN — Voice-to-Ops (AI Factory / Native.builder Hackathon prep)
 
-Owner: solo. Date: 2026-07-25. Window: Aug 3–10 2026. Status: **Round 2** (post-critic revision).
+Owner: solo. Date: 2026-07-25. Window: Aug 3–10 2026. Status: **Round 3** (post-PASS documentation cleanup).
 Companions: `REQUIREMENTS.md`, `ASSUMPTIONS.md`, `DEPLOYMENT-CONTEXT.md`, `design/UX-SPEC.md`,
 `design/AI-QUALITY.md`.
 
 **Precedence rule.** Where this plan and a companion doc disagree, this plan records the decision and the
 losing option is *edited out* of the other doc in the same revision — a contradiction left standing in two
-files is a defect, not a nuance. Round 2 applied that rule to `REQUIREMENTS.md`, `design/UX-SPEC.md`,
-`DEPLOYMENT-CONTEXT.md` and `ASSUMPTIONS.md` (see Revision log).
+files is a defect, not a nuance. The sweep covers **all five** companion docs; Round 3 closed the gap
+where `design/AI-QUALITY.md` had been left out of it (see Revision log).
 
 ---
 
@@ -44,8 +44,8 @@ half-builds them:
 
 - **The LLM email-polish pass is not built.** The follow-up email is *always* the deterministic template.
   `EMAIL_POLISH` does not exist in the prototype's env contract, there is no `/api/polish` route, and
-  there is no baseline for it. It is a build-week experiment owned by `AI-QUALITY.md` §2.5 and nothing
-  more. (Round-2 change: it had been configured and baselined but never given a route or a milestone.)
+  there is no baseline for it. It is a build-week experiment owned by `AI-QUALITY.md` §2.5 — which now
+  carries a scope note saying so — and nothing more.
 - **No webfonts** — see UX-SPEC §4.2. The prototype resolves to system stacks; the real entry loads the
   named families. This is what keeps "zero network calls" literally true.
 - Multi-user, realtime/streaming transcription (batch only), audio recording as a *required* path
@@ -66,10 +66,10 @@ settled. Probes below were run without credentials and at zero cost.
 | P4 | Speechmatics batch API shape | docs.speechmatics.com batch guide | `POST /v2/jobs` multipart (`data_file` + JSON `config`); poll `GET /v2/jobs/{id}`; fetch `GET /v2/jobs/{id}/transcript?format=…`. Rate limit 10 jobs/s | The live `Transcriber` is a **submit → poll → fetch** adapter, not one request. Job ids are therefore first-class state, which is what makes §4.7's resume-don't-resubmit rule possible |
 | P5 | **Speechmatics browser auth** | docs.speechmatics.com authentication + `@speechmatics/auth` npm | Speechmatics officially supports **short-lived JWT temporary keys** minted server-side from the long-lived key (`ttl` 60–3600 s), documented for the *realtime WebSocket* path | Materially changes the build-week fallback: even without a proxy, Speechmatics has a sanctioned client-side pattern. **Open:** whether batch `/v2/jobs` accepts a JWT — Day-1 item V2 |
 | P6 | Featherless browser auth | featherless.ai/docs + search | **No** temporary-key / browser-auth mechanism found; no published CORS policy | Featherless **must** be proxied server-side. This asymmetry with P5 is what decides §5 |
-| P7 | Zod version semantics | zod.dev/v4 changelog | In Zod 4 `.strict()` is **legacy** (works, warns); current API is `z.strictObject()`. `z.number().int()` → `z.int()`. `ctx.addIssue({ code: "custom" })` still valid | AI-QUALITY §1.7's snippet compiles but on the legacy path. `src/lib/report/schema.ts` ports it to `z.strictObject()` / `z.int()` at transcription time, semantics identical. Recorded so the difference is deliberate, not drift |
+| P7 | Zod version semantics | zod.dev/v4 changelog | In Zod 4 `.strict()` is **legacy** (works, warns); current API is `z.strictObject()`. `z.number().int()` → `z.int()`. `ctx.addIssue({ code: "custom" })` still valid | AI-QUALITY §1.7's snippet compiles but on the legacy path. `src/lib/report/schema.ts` ports it to `z.strictObject()` / `z.int()` at transcription time, semantics identical. A note under §1.7 there now records the port so it reads as deliberate, not drift |
 | P8 | Next.js current stable | nextjs.org July 2026 security release | 16.2.11 = Active LTS (July 2026 App Router + Server Actions CVEs patched); 15.5.21 = Maintenance LTS | Pin `next@^16.2.11`. Never scaffold onto a canary |
 | P9 | Supabase key model | supabase.com/docs | Legacy `anon`/`service_role` deprecated end-2026 → `sb_publishable_…` / `sb_secret_…`. Edge Function secrets via `supabase secrets set`; functions set their own CORS headers | Build-week proxy uses `sb_secret_…` **inside the function only**; the browser holds `sb_publishable_…`. Edge Functions solve key exposure *and* CORS in one move |
-| P10 | native.builder capabilities & limits | DEPLOYMENT-CONTEXT §2 (docs fetched previously) | Vite+React output only; backend services out of scope; Supabase/GitHub/OpenRouter/AI-ML-API integrations; `environment-variables`/`secrets`/`api` doc pages 404. Free plan = **50 one-time credits, 1 project**, 80 msg/hr | Secrets strategy in §5 is primary + fallback + Day-1 test, never an assumption. **The 1-project limit means there is no free scratch project** — which reshapes §5.3 entirely (see V1–V4) |
+| P10 | native.builder capabilities & limits | DEPLOYMENT-CONTEXT §2 (docs fetched previously) | Vite+React output only; backend services out of scope; Supabase/GitHub/OpenRouter/AI-ML-API integrations; `environment-variables`/`secrets`/`api` doc pages 404. Free plan = **50 one-time credits, 1 project**, 80 msg/hr, **no version revert** | Secrets strategy in §5 is primary + fallback + Day-1 test, never an assumption. **The 1-project limit means there is no free scratch project**, and the missing revert is a second reason to prefer the $20 tier (A-14) — both reshape §5.3 |
 
 **Probes NOT yet run, each with a scheduled owner and a fallback:**
 
@@ -95,8 +95,8 @@ grounding mechanically checkable (`isEvidenceGrounded`); `unclear[]` gives the m
 don't know", the cheapest way to stop it padding a thin transcript. The FR-3 sketch has no compensating
 advantage.
 
-**Knock-on edits — all applied in Round 2, not deferred.** A contract change that leaves stale copy in a
-spec is worse than no change, because `hackathon/NATIVE-BUILDER-PLAYBOOK.md` (M6) pastes UX-SPEC §3 and §4
+**Knock-on edits — all applied, none deferred.** A contract change that leaves stale copy in a spec is
+worse than no change, because `hackathon/NATIVE-BUILDER-PLAYBOOK.md` (M6) pastes UX-SPEC §3 and §4
 *verbatim* into a Builder-agent prompt: a stale wireframe would reintroduce a removed field, with a
 person's name in it, into the actual competition entry.
 
@@ -104,21 +104,23 @@ person's name in it, into the actual competition entry.
 |---|---|---|---|
 | 1 | `REQUIREMENTS.md` FR-3 | 4 severities, `owner?`, `dueDate?` | AI-QUALITY contract + changelog |
 | 2 | `REQUIREMENTS.md` FR-6 | "structured report" (vague) | names `category` / `evidence` / `dueWindow` / `unclear[]` as must-render |
-| 3 | UX-SPEC §3 Screens 1 & 2 | "● Low", "(2 critical, 1 low)" | "● Minor", "(1 critical, 2 major)" |
+| 3 | UX-SPEC §3 Screens 1 & 2 | "● Low", "(2 critical, 1 low)" | "● Minor"; counts now fixture-exact (see the Round-3 rows below) |
 | 4 | UX-SPEC §3 Screen 3 wireframe | `"Replace condenser coil — J. Alvarez / due Jul 28"` — **a person's name and an absolute date, i.e. exactly the two fields the schema deleted, sitting in the block M6 pastes into a prompt** | due-window chips; no owner; category chips and evidence quotes added |
 | 5 | UX-SPEC §3 Screen 3 bullets | "critical/high always expanded, low collapsed", "+2 more, low severity" | "critical and major expanded, minor collapsed", "+2 more, minor severity" |
 | 6 | UX-SPEC §4.1 | 4 severity token triples incl. a yellow `medium` | 3 triples; `high`→`major` (amber kept), `low`→`minor` (blue kept), `medium` deleted as dead CSS |
-| 7 | UX-SPEC §6 | "▲ critical/high, ● medium/low" | "▲ critical, ▲ major, ● minor" + a note that the shared glyph is acceptable because color **and word** both differ |
+| 7 | UX-SPEC §6 | "▲ critical/high, ● medium/low" | "▲ critical, ▲ major, ● minor" + a note that the shared glyph is acceptable because color **and** word both differ |
 | 8 | UX-SPEC §7 | SeverityBadge 4 variants; FindingCard "collapsed (low-severity group only)"; ActionItemRow "— [Owner or 'Unassigned'] — due [date]" | 3 variants; "minor-severity group only"; "[action] ⏱ [due-window label]"; new **CategoryChip**, **EvidenceQuote**, **UnclearPanel** rows |
 | 9 | UX-SPEC §8 | "Action item, no owner → Unassigned"; "Action item, no due date → No due date" (**an impossible state** — `dueWindow` is required) | both deleted; replaced by the four due-window labels plus a note that either string reappearing means the implementation drifted |
 | 10 | `DEPLOYMENT-CONTEXT.md` §1.2 | 8B model default; single `MOCK_MODE` | 70B default; per-provider precedence; `MAX_LLM_CALLS_PER_SESSION`; no `EMAIL_POLISH` |
+| 11 | **`AI-QUALITY.md` §1.1, §2.5, §5.3, §7** *(Round 3)* | an open "update REQUIREMENTS or reject" action; a live-looking `EMAIL_POLISH` spec; a superseded "45 s client timeout"; unticked checklist items already done | action marked **RESOLVED**; polish carries a scope note ("build-week experiment, not implemented"); timeout table restated to §4.4's budget; completed checklist items ticked |
+| 12 | **UX-SPEC §3 wireframe data** *(Round 3)* | invented counts (7 open actions, a job with `unclear` entries copied from a different fixture, 6-open header over a list with one ticked) | every count fixture-exact: 4 jobs, 8 findings, **11 open actions**, 4 materials, 5 unclear; plus a new **Screen 3b** for the zero-finding report |
 
-**Fields need surfaces (Round-2 addition).** `category`, `evidence` and `unclear[]` had no UI anywhere,
-and fixture `hvac-004` is *by design* zero findings / zero materials / three `unclear` entries — it would
-have rendered as a near-blank screen that looks like a bug rather than the graceful-degradation showcase
-it is. UX-SPEC Screen 3 now specifies a **"Not determined on this visit"** section (rendered even when
-empty), a category chip, and the evidence quote as a headline element. A schema field with no surface is a
-field nobody has an incentive to get right.
+**Fields need surfaces.** `category`, `evidence` and `unclear[]` had no UI anywhere, and fixture
+`hvac-004` is *by design* zero findings / zero materials / three `unclear` entries — it would have
+rendered as a near-blank screen that looks like a bug rather than the graceful-degradation showcase it
+is. UX-SPEC Screen 3 specifies a **"Not determined on this visit"** section (rendered even when empty), a
+category chip, and the evidence quote as a headline element; Screen 3b shows the low-information case end
+to end. A schema field with no surface is a field nobody has an incentive to get right.
 
 ---
 
@@ -139,7 +141,7 @@ flowchart TD
     RT["POST /api/transcribe"]
     RS["POST /api/structure"]
     ENV["env.ts — Zod-validated config, fail-fast"]
-    GI["Input guardrails I-1..I-7"]
+    GI["Input guardrails I-1..I-6 (guardrails.ts)"]
     GO["Output guardrails: O-11 then O-1..O-5, then O-9, O-10, O-7, O-8"]
   end
 
@@ -147,7 +149,7 @@ flowchart TD
     TM["MockTranscriber"]
     TL["SpeechmaticsTranscriber<br/>submit / poll / fetch, resumable"]
     SM["MockStructurer — returns fixture.gold verbatim"]
-    SL["FeatherlessStructurer<br/>max 2 model calls per request"]
+    SL["FeatherlessStructurer<br/>max 2 model calls per request<br/>httpClient.ts enforces I-7 session cap"]
   end
 
   subgraph EXT["External — UNTRUSTED responses"]
@@ -246,7 +248,8 @@ prototype/
 The malformed payloads live under `src/lib/report/__fixtures__/malformed/`, **deliberately outside
 `fixtures/`**: `fixtures.test.ts` asserts that *every* file under `fixtures/` is PII-free, schema-valid and
 evidence-grounded, so storing a corrupted payload there would fail the hygiene test on purpose and make
-both tests meaningless. Unit tests are colocated; only the Playwright spec lives apart.
+both tests meaningless. (`AI-QUALITY.md` §4.4 now records the same constraint.) Unit tests are colocated;
+only the Playwright spec lives apart.
 
 ### 4.4 Pipeline control flow, guardrail order, retry budget, timeouts
 
@@ -254,9 +257,10 @@ The client orchestrates two sequential `fetch` calls and drives the four-step st
 (`upload → transcribing → structuring → ready`). No SSE: two request lifecycles map exactly onto the four
 steps, and streaming would be complexity for a local demo.
 
-**Guardrail execution order (Round-2 correction).** `AI-QUALITY.md` §4.2 lists guardrails by id, not by
-execution order. Run them in this order, because a truncated response is a *budget* failure, not a schema
-failure, and diagnosing it as the latter spends the single repair on a prompt that cannot fix it:
+**Guardrail execution order.** `AI-QUALITY.md` §4.2 lists guardrails by id, not by execution order (it
+now carries a pointer to this section as the authority). Run them in this order, because a truncated
+response is a *budget* failure, not a schema failure, and diagnosing it as the latter spends the single
+repair on a prompt that cannot fix it:
 
 1. **O-11** `finish_reason === "length"` → truncated. Retry immediately with `max_tokens: 1800`. Do not
    attempt to parse a JSON fragment.
@@ -274,19 +278,31 @@ returns `Err(StructuringError)` carrying the validator message and the raw model
 UX-SPEC §5.3's malformed-output panel with **[Retry structuring]** (a fresh request, itself capped at 2
 calls, re-running structuring only — never re-upload, never re-transcription) and **[View raw output ▾]**.
 The cap is enforced by a counter inside `featherlessStructurer.ts` and asserted in M5's request-shape
-tests. With `MAX_LLM_CALLS_PER_SESSION=25` (I-7) that is ≥12 complete structuring requests per session.
+tests. Separately, `httpClient.ts` enforces the per-session cap `MAX_LLM_CALLS_PER_SESSION=25` (I-7),
+which is ≥12 complete structuring requests.
 
-**Timeout budget (Round-2 correction).** The previous 45 s client abort would have killed the server-side
-retry it was meant to permit, and would have surfaced it as a transcription-style timeout. Decision:
-**keep the retry server-side and raise the client abort** — the repair prompt and the API key must both
-stay off the browser.
+**Timeout budget.** A 45 s client abort (the Round-1 figure) would have killed the server-side retry it
+was meant to permit, and would have surfaced it as a transcription-style timeout. Decision: **keep the
+retry server-side and raise the client abort** — the repair prompt and the API key must both stay off the
+browser.
 
 | Boundary | Limit | Reconciliation |
 |---|---|---|
-| Single model call (server) | **35 s** abort | *Tighter* than AI-QUALITY §5.3's 45 s, deliberately: that figure assumed a single attempt, and 2 × 35 s = 70 s fits inside §5.3's own 75 s retry-path hard limit, whereas 2 × 45 s would not. p95 is 25 s, so 35 s still leaves 10 s of headroom |
+| Single model call (server) | **35 s** abort | Tighter than AI-QUALITY §5.3's original 45 s per-attempt figure, deliberately |
+| Both calls, worst case | **70 s** of model time | 35 × 2 = 70 s, which **fits inside the 75 s retry-path hard limit** §5.3 originally specified — 45 × 2 = 90 s would have blown straight through it. This is the whole reason the per-call limit was tightened rather than the retry moved client-side |
 | Whole `/api/structure` request (server) | **80 s** budget, then `Err` | 70 s of model time + repair-prompt assembly + validation work |
 | Client abort on `/api/structure` | **90 s** | Server budget + network overhead. A client abort is a *visible* error, never a silent hang |
 | Client abort on `/api/transcribe` | **120 s** (batch polling) | Aborting the client does **not** cancel the Speechmatics job — see §4.7 |
+
+**These 80 s / 90 s figures supersede AI-QUALITY §5.3's original client-timeout line, and §5.3 has been
+updated to match** (Round 3) — it now restates this table rather than carrying a stale 45 s number that a
+builder might implement against.
+
+**Escalation rule — a slow model is a model problem, not a timeout problem.** If the Day-1 baseline shows
+**p50 or observed max for a single call exceeding 30 s**, switch to `Qwen/Qwen3-32B` (cheaper *and*
+faster) **before** touching any timeout. Raising limits to accommodate a slow model hides the problem,
+pushes the worst case past the 80 s budget, and makes the demo feel broken in front of judges. Recorded in
+RK-9 and in AI-QUALITY §5.3 so it cannot be quietly forgotten under time pressure.
 
 ### 4.5 Persistence — in-memory store + localStorage mirror, seeded only on demand
 
@@ -296,12 +312,14 @@ server route + `fs`, more code for less value; (b) a file accumulates state acro
 Vite+React, so a client-owned store is what actually transplants (UX-SPEC §9); (d) a server-side in-memory
 Map is lost on every Next dev hot reload, which looks like a bug mid-demo.
 
-**The store starts genuinely empty and is never auto-seeded** (Round-2 correction: auto-seeding made the
-dashboard empty state unreachable while M3 claimed to demonstrate it). Demo jobs load only via the explicit
-**"Load demo jobs"** control in the empty state; **"Reset demo data"** clears back to true zero. Both are
-specified in UX-SPEC §5.1/§8. Trade-off accepted: the store is client-only, so dashboard and detail are
-client components hydrating from localStorage in an effect. Cost: a one-frame skeleton on first paint.
-Fine for NG-4.
+**The store starts genuinely empty and is never auto-seeded** — auto-seeding made the dashboard empty
+state unreachable while M3 claimed to demonstrate it. Demo jobs load only via the explicit **"Load demo
+jobs"** control in the empty state; **"Reset demo data"** clears back to true zero. Both are specified in
+UX-SPEC §5.1/§8. The seeded state is exactly the four fixtures: **4 jobs, 8 findings, 11 open action
+items, 4 materials, 5 `unclear` entries** — and every count in every UX-SPEC wireframe matches that, so
+the screens a Builder agent is asked to reproduce are screens its own seed data can actually produce.
+Trade-off accepted: the store is client-only, so dashboard and detail are client components hydrating from
+localStorage in an effect. Cost: a one-frame skeleton on first paint. Fine for NG-4.
 
 ### 4.6 Env contract
 
@@ -320,7 +338,7 @@ FEATHERLESS_MODE=                    # mock | live  (overrides MOCK_MODE)
 FEATHERLESS_API_KEY=
 FEATHERLESS_API_URL=https://api.featherless.ai/v1
 FEATHERLESS_MODEL=meta-llama/Llama-3.3-70B-Instruct   # P1; NOT the 8B
-MAX_LLM_CALLS_PER_SESSION=25         # I-7 credit guard; a structuring request costs ≤2
+MAX_LLM_CALLS_PER_SESSION=25         # I-7, enforced in httpClient.ts; a request costs ≤2
 NEXT_PUBLIC_APP_NAME=Voice-to-Ops
 ```
 
@@ -395,14 +413,19 @@ the function environment.
 ### 5.3 Day-1 verification (Aug 3, in order, timeboxed 90 min)
 
 **Pre-condition, decided before Aug 3 rather than during it:** the native.builder plan tier. The Free plan
-is 50 one-time credits and **one project** (P10) — so there is *no free scratch project*, and every
-verification prompt spends the same credits as the build. Recorded as `ASSUMPTIONS.md` A-14. Two workable
+is 50 one-time credits, **one project**, and **no version revert** (P10) — so there is no free scratch
+project, every verification prompt spends the same credits as the build, and a bad generation on Aug 8
+cannot be undone. Recorded as `ASSUMPTIONS.md` A-14, which also carries the overrun trigger. Two workable
 paths:
 
 | Path | Credit budget | Consequence |
 |---|---|---|
-| **Stay Free** (50 credits, 1 project) | **8** for V1–V4, **35** for build, **7** slack | V1–V4 run **inside the real entry project**, not a scratch one. That is fine for eligibility — it is in-window work in the entry project, so it *counts as* building with native.builder rather than competing with it. Regenerations are expensive: batch prompts, front-load the cheap Product Architect pass |
-| **$20 Builder plan** | 100 credits/mo, multiple projects, version revert, no branding | Removes both the scratch-project and the no-revert problems. A $20 in-window spend, which C-4 permits only with explicit user approval — hence deciding it in advance |
+| **Stay Free** (50 credits, 1 project, no revert) | **8** for V1–V4, **35** for build, **7** slack | V1–V4 run **inside the real entry project**, not a scratch one. That is fine for eligibility — it is in-window work in the entry project, so it *counts as* building with native.builder rather than competing with it. Regenerations are expensive and irreversible: batch prompts, front-load the cheap Product Architect pass |
+| **$20 Builder plan** | 100 credits/mo, multiple projects, **version revert**, no branding | Removes the scratch-project problem, the no-revert problem, and the branding on the judged URL. A $20 in-window spend, which C-4 permits only with explicit user approval — hence deciding it in advance |
+
+**Overrun trigger (A-14):** the moment verification passes **8 credits**, stop and pick one — execute the
+A-14 upgrade, or stop verifying and fall to §5.2 rung 3. Do not fund "one more verification prompt" out of
+the build budget.
 
 | # | Question | Test | If NO |
 |---|---|---|---|
@@ -429,8 +452,8 @@ the user (A-2, solo); the only external authority is the organizers.
   they say no, or do not answer within 4 h, keep working branches (a)/(b) — a hosted-elsewhere entry that
   gets disqualified is worse than a late one.
 
-Every V has a fallback, so no single NO stops the build. `INTEGRATIONS.md` (M6) opens with this table and
-the credit budget, answers filled in on Day 1.
+Every V has a fallback, so no single NO stops the build. `INTEGRATIONS.md` (M6) opens with this table, the
+credit budget and the overrun trigger; answers filled in on Day 1.
 
 ---
 
@@ -441,11 +464,11 @@ the credit budget, answers filled in on Day 1.
 | **Next.js 16.2.11 (App Router) + TS strict** | Mandated by NFR-1; Route Handlers give a real server boundary for keys with zero extra infra; pinned to Active LTS after the July 2026 security release (P8) | *Vite + React* (matches native.builder exactly) — rejected: no server boundary, so the prototype could not rehearse the proxy topology, which is the highest-value thing it validates. UX-SPEC §9 already forbids Next-only primitives, so portability is preserved anyway |
 | **TypeScript over the repo-default Python + LangGraph** | Output must transplant into native.builder's Vite+React; UX-SPEC and AI-QUALITY are already written as TS | *Python + LangGraph* — rejected: LangGraph earns its keep on multi-step agentic control flow with branching state. This pipeline is **two sequential calls, one of which is hard-capped at two model calls** — a graph framework is ceremony here, and it cannot cross into a client-only Vite app |
 | **Featherless (open models) over the repo-default Anthropic API** | Partner credit ($25) and the open-model story judges score under Application of Technology; AI-QUALITY §0 already priced and probed it | *Anthropic API* — genuinely better at constrained JSON and would need less guardrail work. Rejected: no partner credit, weaker fit with the event framing, NG-7 forbids spend. **Documented trade-off: we pay for the open-model story in JSON-reliability risk, which is exactly what Gate A measures** |
-| **`meta-llama/Llama-3.3-70B-Instruct`** | P1: 32k ctx, $0.65/$0.75, strong instruction-following at ~$0.0015/report | *Qwen3-32B* (cheaper, faster, native tool-calling) — pre-agreed fallback, one env var, decided by Gate A + latency on Day 1. *8B* — rejected outright; will not hold this schema |
+| **`meta-llama/Llama-3.3-70B-Instruct`** | P1: 32k ctx, $0.65/$0.75, strong instruction-following at ~$0.0015/report | *Qwen3-32B* (cheaper, faster, native tool-calling) — pre-agreed fallback, one env var, decided by Gate A **and by the §4.4 30 s escalation rule** on Day 1. *8B* — rejected outright; will not hold this schema |
 | **Schema-in-prompt, not `response_format`** | P2: undocumented on Featherless; a demo four days out cannot depend on an unverified feature. Also portable to native.builder, where we may not control the request body | *JSON-schema constrained decoding* — strictly better *if* supported. Scheduled Day-1 A/B (AI-QUALITY §2.4); adopted only if it strictly dominates |
 | **Zod 4 `z.strictObject()`** | Runtime validation at the boundary (FR-4); strict mode surfaces model drift instead of absorbing it; P7 says `.strict()` is the legacy path | *Ajv + JSON Schema* — more portable across languages, but no type inference and a worse error surface for the repair message. *`.strict()` chain* — works, but warns |
 | **`Result<T>` unions over thrown errors** | Three distinct UI outcomes (transcription error / malformed output / validated-with-warnings) must survive the call boundary | *try/catch* — collapses them into one catch block, which is exactly the distinction FR-4 cares about |
-| **Server-side retry, client abort raised to 90 s** | Keeps the repair prompt and the key off the browser; the §4.4 budget fits inside AI-QUALITY's own 75 s retry-path limit | *Split the retry into a second client call* — would have let the client abort stay at 45 s, but leaks the repair prompt into the browser and doubles round trips. Rejected on trust-boundary grounds |
+| **Server-side retry, client abort raised to 90 s** | Keeps the repair prompt and the key off the browser; the §4.4 budget keeps two calls inside the 75 s retry-path limit AI-QUALITY §5.3 set | *Split the retry into a second client call* — would have let the client abort stay at 45 s, but leaks the repair prompt into the browser and doubles round trips. Rejected on trust-boundary grounds |
 | **In-memory + localStorage, seeded on demand** | §4.5 | *JSON file*, *SQLite*, *Supabase* — all violate NG-2 and break demo repeatability. *Auto-seeding* — makes the empty state unreachable |
 | **No webfonts in the prototype** | Keeps "zero network calls" (NFR-2) literally true; NG-4 exempts the throwaway from the typography bar | *Self-hosted `.woff2` subsets* — an hour of M1 work producing artifacts nobody carries into build week. **Trade-off accepted and written into UX-SPEC §4.2: demo-video screenshots must come from the native.builder entry, not the prototype** |
 | **Vitest + Playwright (one smoke)** | Vitest is native to the Vite/TS toolchain and fast; one spec proves the demo path without a visual-regression suite (NG-4) | *Jest* — slower, more ESM friction with Next 16. *Full Playwright suite* — out of scope for a throwaway |
@@ -457,21 +480,22 @@ the credit budget, answers filled in on Day 1.
 ## 7. Baselines (for every comparative success criterion)
 
 Any claim of the form "X is better" must name its baseline, and the baseline must be a real attempt with
-tuning off. **Two** comparative criteria exist — the third (an email-polish comparison) was deleted in
-Round 2 along with the unbuilt feature it measured. Each gets a frozen row in `evals/results/` before any
-tuning happens.
+tuning off. **Two** comparative criteria exist — a third (an email-polish comparison) was deleted along
+with the unbuilt feature it measured. Each gets a frozen row in `evals/results/` before any tuning
+happens.
 
 | Criterion | Baseline (the thing we must beat) | How it is measured | Fairness rule |
 |---|---|---|---|
-| **SC-B1 — "the LLM structurer beats a rules-based extractor"** | `evals/baselines/keywordExtractor.ts`: a genuine deterministic extractor — HVAC keyword lexicon (≈60 terms) → finding descriptions, severity by keyword tier, materials by noun+number regex, summary = first two sentences. A good-faith implementation, **tuned against all four fixtures** — the same information the LLM prompt's worked example had | The **same** `evals/grade.ts` grader, same fixtures, same field-level scoring; both scores written side by side into the results file | Round-2 correction: the extractor had been tuned on 2 of 4 fixtures while the LLM prompt was written against all 4 — an unfair split presented as fairness. Both now see all four. **And the caveat travels with the number: n=4 supports no general claim.** This is an existence proof about *these four cases* — specifically whether a rule engine survives fixture 003's negation and hypothetical traps ("burnout" and "contactor" are exactly what keyword matching gets wrong). If the extractor does *not* fail 003/004, the AI-fit argument in AI-QUALITY §6 is wrong and this plan changes |
+| **SC-B1 — "the LLM structurer beats a rules-based extractor"** | `evals/baselines/keywordExtractor.ts`: a genuine deterministic extractor — HVAC keyword lexicon (≈60 terms) → finding descriptions, severity by keyword tier, materials by noun+number regex, summary = first two sentences. A good-faith implementation, **tuned against all four fixtures** — the same information the LLM prompt's worked example had | The **same** `evals/grade.ts` grader, same fixtures, same field-level scoring; both scores written side by side into the results file | The extractor had been tuned on 2 of 4 fixtures while the LLM prompt was written against all 4 — an unfair split presented as fairness. Both now see all four. **And the caveat travels with the number: n=4 supports no general claim.** This is an existence proof about *these four cases* — specifically whether a rule engine survives fixture 003's negation and hypothetical traps ("burnout" and "contactor" are exactly what keyword matching gets wrong). If the extractor does *not* fail 003/004, the AI-fit argument in AI-QUALITY §6 is wrong and this plan changes. AI-QUALITY §6 now states that conditional in its own text |
 | **SC-B2 — "a prompt/model change improved quality"** | Day-1 frozen row: `meta-llama/Llama-3.3-70B-Instruct`, AI-QUALITY §2.2 prompt **as written**, `temperature 0`, `seed 7`, **retry disabled, O-9 auto-correction disabled, grounding warnings recorded but not corrected**, 3 runs × 4 fixtures | Same grader; Gate A pass/fail plus the Gate B field means; written to `evals/results/<iso>-<model>-baseline.json` | "Tuning disabled" is explicit: no retry, no auto-correct, no post-processing. Later configs are compared to that file, not to memory. A change that only wins *with* retry enabled is reported as "wins with retry", never as "wins" |
 
-**Latency is measured, not eyeballed (Round-2 correction).** `evals/latency.ts` computes statistics from
-`evals/results/*.json`, never from the dev-panel timer on screen. Reporting rules: **p50 requires n ≥ 12**
-(4 fixtures × 3 runs, the standard suite); **p95 is not reported below n ≥ 40**, because with 12 samples
-the 95th percentile is the maximum wearing a hat and quoting it would be false precision. Until a
-40-sample run exists, report **p50 and observed maximum** against AI-QUALITY §5.3's targets and flag the
-p95 line as unverified.
+**Latency is measured, not eyeballed.** `evals/latency.ts` computes statistics from `evals/results/*.json`,
+never from the dev-panel timer on screen. Reporting rules: **p50 requires n ≥ 12** (4 fixtures × 3 runs,
+the standard suite); **p95 is not reported below n ≥ 40**, because with 12 samples the 95th percentile is
+the maximum wearing a hat and quoting it would be false precision. Until a 40-sample run exists, report
+**p50 and observed maximum** against AI-QUALITY §5.3's targets and flag the p95 line as unverified. If
+that p50 or observed max exceeds 30 s for a single call, the §4.4 escalation rule fires — switch model,
+don't stretch timeouts.
 
 Non-comparative criteria (REQUIREMENTS SC-1..SC-11) are absolute and need no baseline. Gate A/B thresholds
 (AI-QUALITY §5.2) are absolute floors, independent of these baselines.
@@ -494,9 +518,9 @@ Run and record in `ASSUMPTIONS.md`: `node -v` (expect ≥20.9 for Next 16), `npm
 `create-next-app` (TS, App Router, no Tailwind) into `prototype/`; pin `next@^16.2.11`, `zod@^4`; scripts
 `lint`, **`typecheck` (`tsc --noEmit`)**, `test`, `test:e2e`, `build`, `demo`, `eval`, `scan:secrets`;
 `vitest.config.ts` with v8 coverage thresholds at 80% over **`src/lib/**`, `src/features/jobs/**`,
-`src/features/report/**`** (matching NFR-5's named modules — the earlier `src/lib/**`-only glob excluded
-the report-rendering logic NFR-5 explicitly requires); ESLint flat config incl. `react/no-danger` and a
-rule banning key-like `NEXT_PUBLIC_*`; `.env.example` per §4.6; `.gitignore` covering `.env*` except
+`src/features/report/**`** (matching NFR-5's named modules — a `src/lib/**`-only glob would exclude the
+report-rendering logic NFR-5 explicitly requires); ESLint flat config incl. `react/no-danger` and a rule
+banning key-like `NEXT_PUBLIC_*`; `.env.example` per §4.6; `.gitignore` covering `.env*` except
 `.env.example`; `src/styles/tokens.css` from UX-SPEC §4 verbatim (three severity triples, no webfonts);
 one trivial passing test.
 **Accept:** `npm run lint && npm run typecheck && npm run test && npm run build` exits 0 with zero
@@ -505,27 +529,31 @@ warnings (SC-2, NFR-4); `git status` clean of `.env.local`; `npm run scan:secret
 
 **M2 — Mock pipeline end-to-end (4 h) — the thinnest runnable slice.**
 Fixtures lifted verbatim from AI-QUALITY §3; `schema.ts` (Zod 4 port per P7); `prompts.ts`;
-`guardrails.ts` — **all of I-1..I-7 and O-1..O-11 in the §4.4 execution order, including I-5 (marker
-stripping), O-9 (dueWindow auto-correct) and O-10 (PII redact), none of which had an owning milestone
-before Round 2**; `grounding.ts`; `dueWindow.ts`; `factory.ts` + both mock adapters; both route handlers;
-a deliberately ugly capture page → report render.
+`guardrails.ts` — **input checks I-1..I-6 and output checks O-1..O-11 in the §4.4 execution order,
+including I-5 (marker stripping), O-9 (dueWindow auto-correct) and O-10 (PII redact)**. Note the
+boundary: **I-7 (the per-session call cap) is NOT in `guardrails.ts`** — it is a transport-layer counter
+owned solely by `httpClient.ts` in M5, and duplicating it in two places would give two counters that
+disagree. `grounding.ts`; `dueWindow.ts`; `factory.ts` + both mock adapters; both route handlers; a
+deliberately ugly capture page → report render.
 **Accept:** `npm run demo` starts the app; each of the 4 fixtures produces a rendered report; mock output
 is byte-identical to `gold` for all four (Gate A8); zero network requests in the Network tab; a malformed
 payload from `src/lib/report/__fixtures__/malformed/` produces the error panel, never a partial render;
-**plus two named unit tests that previously had no home — (i) a report containing
-`"call Mr Alvarez on 555-0134"` renders `[redacted]` and emits a `pii.redacted` log event (O-10, which
-Gate A7 depends on), and (ii) a `major` finding whose action item claims `dueWindow: "immediate"` with no
-stated timeframe is corrected to `within_7d` and emits a `duewindow.corrected` warning (O-9)**.
+**plus two named unit tests — (i) a report containing `"call Mr Alvarez on 555-0134"` renders
+`[redacted]` and emits a `pii.redacted` log event (O-10, which Gate A7 depends on), and (ii) a `major`
+finding whose action item claims `dueWindow: "immediate"` with no stated timeframe is corrected to
+`within_7d` and emits a `duewindow.corrected` warning (O-9)**.
 
 **M3 — Screens, states, and styling (5 h). Depends on M2.**
 All four UX-SPEC surfaces; PipelineStepper with its four × four states and `aria-live` region; both error
-copies plus the §5.3b warning state; dashboard with open-action counts; **UnclearPanel, CategoryChip and
-EvidenceQuote**; email slide-over with copy-to-clipboard; job store with **Load demo jobs / Reset demo
-data**. (`tokens.css` already carries the ADR-0 severity remap from M1.)
+copies plus the §5.3b warning state; dashboard with open-action counts **and the zero-findings row
+treatment** (UX-SPEC §7 JobRow — `hvac-004` seeds a Ready row with no findings, so this is on screen from
+first paint, not an edge case); **UnclearPanel, CategoryChip and EvidenceQuote**; email slide-over with
+copy-to-clipboard; job store with **Load demo jobs / Reset demo data**.
 **Accept:** every state in UX-SPEC §5 reachable in the running app — **including the dashboard empty
-state, which is now the genuine first-run state rather than a screen the seeding logic made
-unreachable**; **fixture `hvac-004` renders its three `unclear` entries under "Not determined on this
-visit" and reads as a deliberate result rather than a blank screen**; every finding shows a category chip
+state**, which is the genuine first-run state; **the seeded dashboard reads exactly `4 jobs · 11 open
+actions` with per-row counts 6 / 1 / 3 / 1**, matching UX-SPEC §3 Screen 1 and the fixtures; **fixture
+`hvac-004` renders its three `unclear` entries under "Not determined on this visit" and its row shows
+"– No findings", not a blank cell and not a fourth severity badge**; every finding shows a category chip
 and an evidence quote; keyboard-only completion of capture → save → email → copy; no file over 400 lines.
 
 **M4 — Eval harness (3 h). Depends on M2 (not M3).**
@@ -544,22 +572,24 @@ print a p95 below n = 40. Gate A against a real model is an **Aug 3** activity, 
 `speechmaticsTranscriber.ts` (submit → poll with capped backoff → fetch, **plus the `resume` branch and
 the optional cancel from §4.7**), `featherlessStructurer.ts` (`temperature 0`, `seed 7`,
 `max_tokens 1200`, O-11 retry at 1800), `httpClient.ts` (per-call 35 s abort, one retry on 5xx/429
-honouring `Retry-After`, redacted logging, I-7 counter).
+honouring `Retry-After`, redacted logging, **and the single I-7 session counter**).
 **Accept:** live paths exercised only against a local mock HTTP server (`msw` or a Vitest fetch stub)
 asserting exact request shape — URL, headers, body, poll loop, backoff; **an explicit test that a
 structuring request issues at most 2 model calls and that a third is refused (§4.4)**; **an explicit test
-that `{ kind: "resume", jobId }` issues `GET /v2/jobs/{id}` and never `POST /v2/jobs` (§4.7)**;
+that `{ kind: "resume", jobId }` issues `GET /v2/jobs/{id}` and never `POST /v2/jobs` (§4.7)**; **a test
+that the I-7 counter blocks at 25 and that no second counter exists in `guardrails.ts`**;
 `FEATHERLESS_MODE=live` without a key fails fast with a readable message; SC-5 verified by inspection.
 **Explicitly untested against the real APIs** — that is the Aug 3 job, and this plan says so rather than
 implying coverage it does not have.
 
 **M6 — `hackathon/` package (4 h). Parallel to M3–M5; needs only M2's decisions.**
 Six docs per FR-11..FR-16. `INTEGRATIONS.md` opens with the §5.3 V1–V6 table, the plan-tier/credit-budget
-pre-condition, and §5's secrets ladder. `NATIVE-BUILDER-PLAYBOOK.md` carries the FR-1..FR-7 → build-step
-mapping (SC-6) and quotes UX-SPEC §3 wireframes and §4 tokens as literal prompt input — **safe to paste
-only because ADR-0's ten knock-on edits are already applied**. `TIMELINE.md` front-loads V1–V6 into Aug 3
-morning, adds the audio-recording session (A-13) to Aug 3 afternoon, reserves Aug 9 as buffer and Aug 10
-for recording + submission. `prototype/fixtures/audio/README.md` specifies the four clips to record.
+pre-condition and its overrun trigger, and §5's secrets ladder. `NATIVE-BUILDER-PLAYBOOK.md` carries the
+FR-1..FR-7 → build-step mapping (SC-6) and quotes UX-SPEC §3 wireframes and §4 tokens as literal prompt
+input — **safe to paste only because ADR-0's knock-on edits are applied and the wireframe counts are
+fixture-accurate**. `TIMELINE.md` front-loads V1–V6 into Aug 3 morning, adds the audio-recording session
+(A-13) to Aug 3 afternoon, reserves Aug 9 as buffer and Aug 10 for recording + submission.
+`prototype/fixtures/audio/README.md` specifies the four clips to record.
 **Accept:** SC-6, SC-7, SC-9, SC-10 verified by reading; every FR-1..FR-7 row has a non-empty build step;
 `SUBMISSION-CHECKLIST.md` has one checkbox per C-5 artifact plus the eligibility line; **`ASSUMPTIONS.md`
 A-12 attestation reads true against the finished repo (SC-11, second half)**.
@@ -579,12 +609,12 @@ NFR-4 name `typecheck` explicitly and `next build` does not reliably fail on typ
 
 | Layer | Tool | What it covers | Bar |
 |---|---|---|---|
-| Unit | Vitest | `schema.ts`; `guardrails.ts` (**8 malformed-output cases from `src/lib/report/__fixtures__/malformed/` — missing key, bad enum, `null`, extra key, unresolvable id, prose-wrapped, fenced, truncated** — satisfies SC-3; plus the O-9 and O-10 cases named in M2); `grounding.ts`; `dueWindow.ts`; `emailTemplate.ts` snapshot per fixture; `env.ts` precedence + fail-fast; `jobStore`/`openActions` incl. the empty → seed → reset cycle | ≥80% over `src/lib/**`, `src/features/jobs/**`, `src/features/report/**` (NFR-5), enforced as thresholds so it fails the build rather than producing a report nobody reads |
-| Adapter | Vitest + fetch stub | Mock adapters return `gold` byte-identically; live adapters produce the exact HTTP shape from P1/P4; the ≤2-call cap; the resume-don't-resubmit branch | Every live adapter has a request-shape test |
+| Unit | Vitest | `schema.ts`; `guardrails.ts` (**8 malformed-output cases from `src/lib/report/__fixtures__/malformed/` — missing key, bad enum, `null`, extra key, unresolvable id, prose-wrapped, fenced, truncated** — satisfies SC-3; plus the O-9 and O-10 cases named in M2); `grounding.ts`; `dueWindow.ts`; `emailTemplate.ts` snapshot per fixture; `env.ts` precedence + fail-fast; `jobStore`/`openActions` incl. the empty → seed → reset cycle and the 11-open-action seed total | ≥80% over `src/lib/**`, `src/features/jobs/**`, `src/features/report/**` (NFR-5), enforced as thresholds so it fails the build rather than producing a report nobody reads |
+| Adapter | Vitest + fetch stub | Mock adapters return `gold` byte-identically; live adapters produce the exact HTTP shape from P1/P4; the ≤2-call cap; the I-7 session cap; the resume-don't-resubmit branch | Every live adapter has a request-shape test |
 | Fixture hygiene | Vitest | AI-QUALITY §4.4 over `fixtures/` only: no PII patterns; **every `gold.evidence` passes `isEvidenceGrounded` against its own transcript**; gold parses against the schema; length bounds; id sequences resolve | Cheapest test in the suite; catches "someone edited a transcript and silently invalidated a gold quote". Malformed payloads live elsewhere (§4.3) precisely so this test stays meaningful |
 | Grader | Vitest | 8 mutants → the correct named gate fails for each (§8 M4) | A grader that never fails anything is worse than no grader |
-| E2E smoke | Playwright, 1 spec | Mock-mode demo path: **empty dashboard** → Load demo jobs → new job → fixture 001 → stepper reaches Ready → report shows 5 findings / 1 critical / category chips / evidence quotes → save → detail → email panel → copy. Plus two negatives: a malformed payload → error panel with raw-output disclosure; fixture 004 → three unclear entries, zero findings, no blank screen | Runs headless in `npm run test:e2e`; the demo path can never silently break |
-| Latency | `evals/latency.ts` | p50 over n ≥ 12 and observed max, computed from `evals/results/*.json` — never read off the UI timer; p95 suppressed below n = 40 | Numbers that cannot be justified are not printed |
+| E2E smoke | Playwright, 1 spec | Mock-mode demo path: **empty dashboard** → Load demo jobs → **header reads `4 jobs · 11 open actions`** → new job → fixture 001 → stepper reaches Ready → report shows 5 findings / 1 critical / category chips / evidence quotes / "Nothing outstanding." → save → detail → email panel → copy. Plus two negatives: a malformed payload → error panel with raw-output disclosure; fixture 004 → three unclear entries, zero findings, "– No findings" on its dashboard row, no blank screen | Runs headless in `npm run test:e2e`; the demo path can never silently break, and the seeded counts are asserted rather than assumed |
+| Latency | `evals/latency.ts` | p50 over n ≥ 12 and observed max, computed from `evals/results/*.json` — never read off the UI timer; p95 suppressed below n = 40; >30 s single call triggers the §4.4 model-switch rule | Numbers that cannot be justified are not printed |
 | Manual | Checklist in `prototype/README.md` | Keyboard-only pass; `prefers-reduced-motion`; all UX-SPEC §5 states | Demo-path only (NG-4) |
 
 Not built, deliberately: visual regression, cross-browser matrix, Lighthouse budgets, load testing — all
@@ -596,14 +626,31 @@ excluded by NG-4 for a throwaway. If the native.builder entry needs them, they a
 
 - **Secrets.** No key in the repo, ever (NFR-3). `.gitignore` covers `.env*` except `.env.example`. Keys
   are read once in `env.ts` and used only inside route handlers; `/api/health` returns mode + model name
-  and **never** a key or a key prefix. `httpClient.ts` redacts `Authorization` before any log line. A
-  repo-local `npm run scan:secrets` greps tracked files for provider key patterns and exits non-zero
-  (repo-owned tooling only — no remote script execution, per NFR-1 and house hook rules).
+  and **never** a key or a key prefix. `httpClient.ts` redacts `Authorization` before any log line.
+- **`npm run scan:secrets` — what it actually greps.** A repo-local Node script (repo-owned tooling only;
+  no remote script execution, per NFR-1 and house hook rules) that scans **tracked files only**
+  (`git ls-files`) and exits non-zero on any hit:
+
+  | Pattern | Catches |
+  |---|---|
+  | `sk-[A-Za-z0-9]{20,}` | OpenAI-style keys, the shape Featherless issues on its OpenAI-compatible surface |
+  | `\bfeatherless[_-]?(api[_-]?)?key\b\s*[:=]\s*\S+` (case-insensitive) | a Featherless key assigned to any variable or YAML/JSON field |
+  | `\bspeechmatics[_-]?(api[_-]?)?key\b\s*[:=]\s*\S+` (case-insensitive) | the same for Speechmatics |
+  | `\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.` | a JWT — catches a pasted Speechmatics temporary key (P5) |
+  | `sb_secret_[A-Za-z0-9]+` | a Supabase secret key that must never leave an Edge Function (P9) |
+  | `sb_publishable_[A-Za-z0-9]+` | **warn, not fail** — publishable keys are safe in a browser, but one in *this* repo means build-week config leaked into prep |
+  | `[A-Za-z0-9_\-]{32,}` in a `.env*`, `.json`, `.ts` or `.md` file, excluding an allowlist | generic high-entropy strings — the catch-all for a key shape we haven't seen |
+
+  The generic rule needs an allowlist (lockfile hashes, `evals/results/*` run ids, the fixture text
+  itself) or it drowns in false positives; the allowlist lives beside the script and every entry carries a
+  one-line reason. **On Aug 3, add the promo-code pattern** once the codes' actual shape is known
+  (V6) — until then it cannot be written, and guessing it would add a rule that matches nothing.
 - **Prompt injection.** The transcript is the untrusted payload. Contained between `<<<TRANSCRIPT` markers
-  in the *user* message; literal marker strings stripped from input (I-5, owned by M2 and unit-tested);
-  system-prompt rule 14 declares the transcript to be data; **no tools, no function calling, no retrieval,
-  no URL fetch** on the call (I-6). Blast radius is capped at "produces a wrong report", which the schema
-  and grounding checks catch. Documented in `INTEGRATIONS.md` so build week doesn't quietly add a tool call.
+  in the *user* message; literal marker strings stripped from input (I-5, owned by `guardrails.ts` in M2
+  and unit-tested); system-prompt rule 14 declares the transcript to be data; **no tools, no function
+  calling, no retrieval, no URL fetch** on the call (I-6). Blast radius is capped at "produces a wrong
+  report", which the schema and grounding checks catch. Documented in `INTEGRATIONS.md` so build week
+  doesn't quietly add a tool call.
 - **PII.** R10 forbids names/phones/emails/companies in output; O-10 scans, redacts to `[redacted]` before
   render, and logs every hit (M2 test); fixture hygiene asserts no PII in the fixtures themselves. Note
   that ADR-0 removing `owner` deletes the largest PII *generation* surface at the schema level, which is
@@ -612,8 +659,10 @@ excluded by NG-4 for a throwaway. If the native.builder entry needs them, they a
   allowlist `audio/mpeg|wav|mp4|m4a|x-m4a`, extension *and* MIME checked); I-1/I-2/I-4 transcript bounds;
   **transcripts are never silently truncated** — over-length is a visible BLOCK, because a dropped tail is
   a dropped critical finding.
-- **Spend guards.** `MAX_LLM_CALLS_PER_SESSION=25` (I-7) with the ≤2-call cap per structuring request;
-  §4.7's resume-don't-resubmit rule prevents an aborted transcription from being billed twice.
+- **Spend guards.** `MAX_LLM_CALLS_PER_SESSION=25` — **I-7, enforced in exactly one place,
+  `httpClient.ts` (M5)**, so there is one counter and one source of truth — plus the ≤2-call cap per
+  structuring request enforced in `featherlessStructurer.ts`. §4.7's resume-don't-resubmit rule prevents
+  an aborted transcription from being billed twice.
 - **Rendering.** Model text renders as text nodes only — no `dangerouslySetInnerHTML` anywhere, enforced
   by `react/no-danger`. The email body is plain text.
 - **Build week.** §5: the browser holds `sb_publishable_…` only; provider keys live in Edge Function
@@ -644,15 +693,15 @@ survives contact with build week.
 | # | Risk | L×I | Mitigation | Trigger → fallback |
 |---|---|---|---|---|
 | RK-1 | **Open-model JSON reliability.** Llama 3.3 has no native tool-calling on Featherless and `response_format` is undocumented (P2); mid-size models emit `null`, placeholders, fences, extra keys | H×H | Schema-in-prompt with a worked example; strict Zod; the §4.4 ordering (truncation checked first, so the one repair isn't wasted); null/placeholder scans; Gate A2 (≥10/12 first-pass) is the tripwire | Gate A fails Aug 3 → switch `FEATHERLESS_MODEL` to `Qwen/Qwen3-32B` (native tool-calling family, cheaper, faster) — one env var. Still failing → adopt `response_format` if the §2.4 A/B says it works |
-| RK-2 | **native.builder capability unknowns** — audio, secrets, CORS, publish scope, and the 1-project/50-credit Free ceiling | H×H | §5.3 V1–V6 timeboxed to Aug 3 morning, each with a written fallback; the plan-tier decision taken **before** the window (A-14); V1 failing now routes to V2/V3 instead of skipping them | V4 no → upload-only. V1 no → V2/V3 become blocking, then the §5.2 ladder. V5 no → the three named branches in §5.3 |
+| RK-2 | **native.builder capability unknowns** — audio, secrets, CORS, publish scope, and the Free ceiling (1 project / 50 credits / no revert) | H×H | §5.3 V1–V6 timeboxed to Aug 3 morning, each with a written fallback; the plan-tier decision taken **before** the window (A-14) with a mechanical credit overrun trigger; V1 failing routes to V2/V3 instead of skipping them | V4 no → upload-only. V1 no → V2/V3 become blocking, then the §5.2 ladder. V5 no → the three named branches in §5.3 |
 | RK-3 | **Promo codes TBA** (C-2, R-1) | M×H | Entire prototype and demo run in mock mode with zero keys; fixtures are demo-grade content, not placeholders | Codes late → build and record the demo in mock mode, splice a live call in when keys land. Never arrive → the demo still runs; `INTEGRATIONS.md` states which legs were live |
 | RK-4 | **Solo time budget** (C-3, R-5) — ~21 h of prep milestones plus a week of build, part-time | H×M | Vertical slices: M2 is a complete working product; M3–M6 are enrichment; M6 parallelizes. Explicit cut order in §8 | Behind after M2 → cut in the §8 order. Behind in-window → cut the email draft last-first (A-9) |
-| RK-5 | **Fixture-vs-real-audio gap** (R-4) — mock transcripts are clean text; real field audio is noisy, disfluent, accented | M×H | Fixtures are written *as speech* (fillers, self-corrections, restarts), so the structurer already faces disfluency. Recording and transcribing the four clips is scheduled for **Aug 3 afternoon**, and the reasons it cannot happen earlier are recorded in A-13 — this plan, A-13 and §13 now say the same thing | STT poor on Aug 3 → demo the upload path with the cleanest clip; the text-fixture path remains the guaranteed demo input |
-| RK-6 | **Mock mode gives false confidence.** `produced === gold` makes every gate pass trivially | M×H | Named in M4's acceptance criteria; the grader is validated by 8 mutants, not by fixtures it cannot fail; §7 forbids calling a mock-mode Gate A pass a model result; DEPLOYMENT-CONTEXT §1.3 now carries the same warning | Any doc or demo claiming "evals pass" pre-window must say "mock mode, grader validated by mutants" |
-| RK-7 | **Credit exhaustion** ($25 Featherless / $50 Speechmatics) | M×M | Mock default for all UI iteration; I-7 session cap plus the ≤2-call structuring cap; a full eval suite is ~$0.02 (AI-QUALITY §5.3), so the real exposure is a loop, not normal testing. **On the Speechmatics side the specific leak is an aborted batch job that keeps running and stays billable — §4.7 makes [Retry] resume the existing `jobId` and never resubmit, and cancels via `DELETE /v2/jobs/{id}` where V2 confirms that endpoint exists** | Budget log crosses 50% → live calls restricted to scripted checkpoints |
-| RK-8 | **Docs drift apart** — the schema is referenced in four files (AI-QUALITY, REQUIREMENTS, UX-SPEC, DEPLOYMENT-CONTEXT) | M×H | ADR-0 names one authority, and Round 2 applied all ten knock-on edits — including the DEPLOYMENT-CONTEXT §1.2 env contract that still carried the 8B model and the single-`MOCK_MODE` switch. `schema.ts` is the single runtime source; fixtures are tested against it | Any future contract change edits `schema.ts` + AI-QUALITY + every location in the ADR-0 table in one commit, or it doesn't ship |
-| RK-9 | **Latency makes the demo feel broken** — 70B p50 ≥12 s, p95 ≤25 s, and a repair can double it | M×M | Determinate 4-step stepper, elapsed counter after 8 s, and a `"(retrying)"` label so the extra wait is explained; 90 s client abort with a retry affordance; §4.4's budget keeps the worst case inside 80 s server-side | Feels slow on Aug 8 → switch to `qwen3-32b` (cheaper *and* faster), not prompt surgery |
-| RK-10 | **Next 16 / Zod 4 version friction** | L×M | P7/P8 pin exact versions and record the API deltas up front; M1's green gate (now including `typecheck`) catches breakage on an empty app, before there is code to debug | Scaffold fails on 16.2.11 → drop to 15.5.21 Maintenance LTS (App Router is stable there); record the deviation in ASSUMPTIONS.md |
+| RK-5 | **Fixture-vs-real-audio gap** (R-4) — mock transcripts are clean text; real field audio is noisy, disfluent, accented | M×H | Fixtures are written *as speech* (fillers, self-corrections, restarts), so the structurer already faces disfluency. Recording and transcribing the four clips is scheduled for **Aug 3 afternoon**, and the reasons it cannot happen earlier are in A-13 — this plan, A-13, §13 and AI-QUALITY §3.5 now all say the same thing | STT poor on Aug 3 → demo the upload path with the cleanest clip; the text-fixture path remains the guaranteed demo input |
+| RK-6 | **Mock mode gives false confidence.** `produced === gold` makes every gate pass trivially | M×H | Named in M4's acceptance criteria; the grader is validated by 8 mutants, not by fixtures it cannot fail; §7 forbids calling a mock-mode Gate A pass a model result; DEPLOYMENT-CONTEXT §1.3 and AI-QUALITY §4.5 now carry the same warning | Any doc or demo claiming "evals pass" pre-window must say "mock mode, grader validated by mutants" |
+| RK-7 | **Credit exhaustion** ($25 Featherless / $50 Speechmatics / 50 native.builder) | M×M | Mock default for all UI iteration; the single I-7 session cap in `httpClient.ts` plus the ≤2-call structuring cap; a full eval suite is ~$0.02 (AI-QUALITY §5.3), so the real exposure is a loop, not normal testing. **On the Speechmatics side the specific leak is an aborted batch job that keeps running and stays billable — §4.7 makes [Retry] resume the existing `jobId` and never resubmit, and cancels via `DELETE /v2/jobs/{id}` where V2 confirms that endpoint exists.** On the native.builder side, A-14's 8/35/7 split has a mechanical overrun trigger | Budget log crosses 50% → live calls restricted to scripted checkpoints. native.builder verification past 8 credits → upgrade or stop verifying (A-14) |
+| RK-8 | **Docs drift apart** — the contract is referenced in five files | M×H | ADR-0 names one authority and its table now lists twelve reconciled locations across **all five** companion docs. Round 3 closed the last gap: `AI-QUALITY.md` itself had been excluded from the precedence sweep and still carried an open "update REQUIREMENTS or reject" action, a live-looking `EMAIL_POLISH` spec, and a superseded 45 s timeout. `schema.ts` is the single runtime source; fixtures are tested against it | Any future contract change edits `schema.ts` + every location in the ADR-0 table in one commit, or it doesn't ship. **The sweep includes the doc the contract lives in** — that was the miss |
+| RK-9 | **Latency makes the demo feel broken** — 70B p50 ≥12 s, p95 ≤25 s, and a repair can double it | M×M | Determinate 4-step stepper, elapsed counter after 8 s, and a `"(retrying)"` label so the extra wait is explained; 90 s client abort with a retry affordance; §4.4's budget keeps the worst case inside 80 s server-side. **Escalation rule: if the Day-1 baseline shows p50 or observed max for a single call above 30 s, switch to `qwen3-32b` before adjusting any timeout** — stretching limits to fit a slow model hides the problem and pushes the two-call worst case past the budget | Feels slow on Aug 8 → model switch, not prompt surgery and not a bigger timeout |
+| RK-10 | **Next 16 / Zod 4 version friction** | L×M | P7/P8 pin exact versions and record the API deltas up front; M1's green gate (including `typecheck`) catches breakage on an empty app, before there is code to debug | Scaffold fails on 16.2.11 → drop to 15.5.21 Maintenance LTS (App Router is stable there); record the deviation in ASSUMPTIONS.md |
 | RK-11 | **Eligibility misstep on hosting** — if native.builder cannot publish, the temptation is to self-host and hope | L×H | §5.3 V5 branch (c) makes this a written question to the organizers on Day 1, never a unilateral call; the confirmed GitHub repo-sync integration is the mechanism *if* they approve | No answer within 4 h → keep working branches (a)/(b); a disqualified entry is worse than a late one |
 
 ---
@@ -664,14 +713,17 @@ survives contact with build week.
 2. Does `response_format` work on Featherless for Llama 3.3? → AI-QUALITY §2.4 A/B, Aug 3, ~$0.05.
 3. Can native.builder call a Supabase Edge Function? → V1, Aug 3; if no, V2/V3 become blocking.
 4. Free tier or the $20 Builder plan? → **user decision, due Aug 2** (pre-window). Recorded as
-   `ASSUMPTIONS.md` A-14 with both credit budgets worked out, so Day 1 executes rather than deliberates.
+   `ASSUMPTIONS.md` A-14 with both credit budgets, the no-revert argument, and the overrun trigger, so
+   Day 1 executes rather than deliberates.
 5. If native.builder cannot publish a public URL, is hosting the generated code elsewhere eligible? →
    **organizers, asked in writing on Aug 3** (V5 branch c). Not ours to decide.
+6. What shape are the promo codes? → V6, Aug 3; needed before the `scan:secrets` promo-code pattern
+   (§10) can be written, since guessing it would add a rule that matches nothing.
 
-*(The former Q5 — "should the audio fixtures be recorded before Aug 3?" — is answered and closed: no. It
-requires the user's own voice and a key that does not exist, and recording without transcribing produces
-untested artifacts. The decision and its reasoning are in `ASSUMPTIONS.md` A-13; RK-5, §2 and §8 M6 now
-agree with it.)*
+*(The former "should the audio fixtures be recorded before Aug 3?" question is answered and closed: no.
+It requires the user's own voice and a key that does not exist, and recording without transcribing
+produces untested artifacts. The decision and its reasoning are in `ASSUMPTIONS.md` A-13; RK-5, §2, §8 M6
+and AI-QUALITY §3.5 all agree with it.)*
 
 ---
 
@@ -684,62 +736,60 @@ agree with it.)*
   keyword-extractor control and a tuning-disabled Day-1 model row. Called out mock mode's
   false-confidence trap (RK-6) and made M4's acceptance mutant-based rather than fixture-based.
 
-- **Round 2 (2026-07-25) — critic pass: 74/100, 20 defects, all addressed.** Grouped by what changed:
+- **Round 2 (2026-07-25) — critic pass: 74/100, 20 defects, all addressed.** Grouped by theme:
+  **Pipeline correctness** — the 45 s client abort would have killed the server-side retry it was meant
+  to permit, so §4.4 gained a full timeout table (35 s per call / 80 s server / 90 s client); guardrail
+  order now puts O-11 first so a truncated response isn't misdiagnosed as a schema failure; the retry
+  budget became a stated hard cap of 2 model calls; new §4.7 made an aborted Speechmatics job resumable
+  rather than resubmitted. **Day-1 realism** — the Free plan's 1-project limit meant the planned scratch
+  project didn't exist, so V1–V4 moved into the real entry project with a written credit budget and a
+  pre-Aug-3 plan-tier decision (A-14); V1 failing now routes to V2/V3 as blocking; V5 gained three
+  concrete branches including a written eligibility question to the organizers. **Contract completeness**
+  — ADR-0's knock-on list went to ten applied edits, including an owner name and an absolute date sitting
+  in the UX-SPEC wireframe that M6 pastes into a Builder prompt; `category`/`evidence`/`unclear[]` gained
+  UI surfaces; `EMAIL_POLISH` was deleted as a flag with no implementation; DEPLOYMENT-CONTEXT §1.2 was
+  rewritten. **Verifiability** — empty state made reachable, `typecheck` added to the gate, coverage
+  globs widened, I-5/O-9/O-10 assigned to M2 with named tests, SC-11 wired into the DoD with the A-12
+  attestation, malformed payloads moved out of `fixtures/`, latency moved onto `evals/latency.ts` with
+  p95 suppressed below n=40, SC-B1's fairness corrected. **Scope honesty** — no webfonts in the
+  prototype; audio fixtures recorded in-window (A-13).
 
-  **Pipeline correctness (defects 1, 2, 3, 20).** The 45 s client abort would have killed the
-  server-side retry it was meant to permit; §4.4 now carries a full timeout table — 35 s per model call
-  (deliberately *tighter* than AI-QUALITY §5.3's 45 s, chosen so two calls fit inside its own 75 s
-  retry-path limit), 80 s server budget, 90 s client abort — with the reconciliation stated rather than
-  left implicit. Guardrail execution order now puts `finish_reason === "length"` (O-11) **first**, before
-  parse, so a truncated response is diagnosed as a budget failure instead of spending the single repair on
-  a prompt that cannot fix it. The retry budget is now a stated hard cap of **2 model calls per structuring
-  request**, asserted by an M5 test. New §4.7 makes an aborted Speechmatics batch job resumable by
-  `jobId` — [Retry] re-polls, never resubmits — with cancellation via `DELETE /v2/jobs/{id}` where V2
-  confirms the endpoint exists; RK-7 now names this leak.
+- **Round 3 (2026-07-25) — post-PASS cleanup: 91/100, 9 residual non-blocking defects, all applied.**
+  Documentation only; no architectural change.
 
-  **Day-1 realism (defects 4, 5, 6).** The Free plan's 1-project limit (P10) meant the planned "scratch
-  project" did not exist and the 50 one-time credits would have been split against the build. V1–V4 now
-  run inside the real entry project against a written credit budget (8 verification / 35 build / 7 slack),
-  and the Free-vs-$20 choice is a pre-Aug-3 pre-condition recorded as `ASSUMPTIONS.md` A-14. V1 failing
-  now routes to **V2 and V3 as blocking items** rather than skipping to V4 — the §5.2 ladder depends on
-  their answers, so skipping them contradicted RK-2. V5 gained three concrete branches (pre-authorized $20
-  upgrade / 2 h timeboxed retry / ask the organizers **in writing** about non-native.builder hosting,
-  because C-1 eligibility is not ours to interpret), replacing an "escalate" that had no addressee for a
-  solo participant. New RK-11 tracks the eligibility risk.
+  **The precedence sweep had a hole in it (defect 3), and it was the doc the contract lives in.**
+  `design/AI-QUALITY.md` was named as the authority by ADR-0 but never itself swept, so it still carried
+  an open action item ("update REQUIREMENTS.md FR-3 to match, or explicitly reject") that had been decided
+  two rounds earlier, an `EMAIL_POLISH=true` spec for a feature deleted from the prototype, a superseded
+  "45 s client timeout" a builder could have implemented against, and unticked handover items already
+  done. All four are now corrected in place, with the resolved items marked resolved rather than removed
+  so the decision trail survives. RK-8 records the miss: *the sweep must include the doc the contract
+  lives in.*
 
-  **Contract completeness (defects 7, 8, 11, 16).** ADR-0's knock-on list went from one item to a ten-row
-  table, and — critically — **the edits were applied, not scheduled**: `design/UX-SPEC.md` had an owner
-  name ("J. Alvarez") and an absolute date ("due Jul 28") sitting in the Screen 3 wireframe that M6 pastes
-  verbatim into a Builder-agent prompt, meaning the two fields the schema deleted would have been
-  reintroduced — with PII — into the actual competition entry. Also fixed there: severity naming in five
-  places, the four-triple token block, the impossible "No due date" microcopy, and the SeverityBadge
-  variant count. `category`, `evidence` and `unclear[]` had no UI at all: UX-SPEC Screen 3 now specifies a
-  "Not determined on this visit" section, a CategoryChip and an EvidenceQuote; §4.3 adds the components;
-  M3 must show fixture 004's three unclear entries. `EMAIL_POLISH` was configured, baselined and
-  cut-listed but never built — removed from the env contract, from the baselines (SC-B3 deleted) and from
-  the cut list, and reclassified as a build-week experiment in REQUIREMENTS FR-7 and §1.1.
-  `DEPLOYMENT-CONTEXT.md` §1.2 still carried the 8B model default and the single-`MOCK_MODE` contract;
-  rewritten to match §4.6, with that drift added to RK-8.
+  **Wireframe data was invented rather than derived (defects 1, 2, 9).** UX-SPEC §3 showed fixture 003's
+  `unclear[]` entries on a fixture-001 screen while the same job's Screen 2 review panel said
+  `Unclear (0)`; the dashboard header read "7 open actions" against fixtures carrying 11; and Screen 1's
+  per-row count (3) contradicted Screen 3's "(6 open)" with one item ticked. Since M6 pastes these blocks
+  verbatim into a Builder-agent prompt, that teaches the agent to build a screen its own seed data can
+  never produce. Every count is now fixture-exact (**4 jobs, 8 findings, 11 open actions, 4 materials, 5
+  unclear**), with a per-row provenance table, a new **Screen 3b** showing the zero-finding report end to
+  end, and the done-state action item pulled out of the seeded wireframe into §7 where it cannot drift.
+  Defect 9's zero-findings dashboard row now has a specified treatment ("– No findings", muted, no badge
+  chrome) that is deliberately distinguishable from a processing row's "—", including at the ARIA level —
+  "we found nothing" and "we haven't looked yet" are opposite claims and must never render identically.
 
-  **Verifiability (defects 9, 12, 13, 14, 17, 18, 19).** The job store auto-seeded, making the dashboard
-  empty state unreachable while M3 claimed to demonstrate it — it now starts empty with an explicit
-  "Load demo jobs" / "Reset demo data" pair (UX-SPEC §5.1/§8 updated to match). `npm run typecheck` added
-  to the M1 gate and the CI-equivalent command, since SC-2/NFR-4 name it. Coverage thresholds widened to
-  `src/lib/**`, `src/features/jobs/**`, `src/features/report/**` so they actually cover the modules NFR-5
-  names (NFR-5 amended to state the globs). I-5, O-9 and O-10 had no owning milestone or test while Gate
-  A7 depended on O-10 — all three assigned to M2 with two named unit cases. SC-11 was satisfied nowhere:
-  it is now in deliverable A's DoD and split across M1 (no deploy config in repo) and M6 (attestation
-  true), with the attestation itself written into `ASSUMPTIONS.md` as A-12. The hand-corrupted payloads
-  moved to `src/lib/report/__fixtures__/malformed/` so they cannot collide with the fixture-hygiene test
-  that asserts everything under `fixtures/` is valid. Latency moved off the UI timer onto
-  `evals/latency.ts`, with p50 requiring n ≥ 12 and **p95 suppressed below n = 40** rather than quoted as
-  false precision. SC-B1's fairness claim was overstated — the extractor is now tuned on all four fixtures
-  like the prompt was, and the n=4 caveat travels with the number.
+  **Ownership and arithmetic tightened (defects 4, 5, 8).** §4.4's reconciliation now shows the actual
+  arithmetic — 35 × 2 = 70 s fits inside AI-QUALITY §5.3's 75 s retry-path limit where 45 × 2 = 90 s would
+  not — and states plainly that the 80 s/90 s figures supersede §5.3, which was updated rather than left
+  to contradict. A new escalation rule fires before any timeout is touched: **a single call over 30 s on
+  the Day-1 baseline means switch model, not stretch limits** (also in RK-9 and AI-QUALITY §5.3). I-7 had
+  two owners across M2 and M5, which would have produced two counters that disagree; it is now solely
+  `httpClient.ts` (M5), removed from M2's `guardrails.ts` list, with an M5 test asserting no duplicate
+  exists.
 
-  **Scope honesty (defects 10, 15).** Fonts were unspecified against a "zero network calls" gate:
-  decided — **no webfonts in the prototype**, system stacks only, with the consequence (demo screenshots
-  must come from the native.builder entry, not the prototype) written into UX-SPEC §4.2 rather than
-  discovered later. The audio-fixture question was self-answered with no owner: decided — **record
-  in-window on Aug 3**, because it needs the user's own voice and a key that does not exist, and recording
-  without transcribing produces untested artifacts. Q5 is closed, A-13 records the decision, and RK-5,
-  §2, §4.3 and §8 M6 now agree with each other.
+  **Made concrete (defects 6, 7).** A-14 gained the no-version-revert argument as a second, independent
+  reason to prefer the $20 tier — losing an evening to an un-undoable bad generation on Aug 8 costs more
+  than $20 — plus a mechanical overrun trigger ("verification past 8 credits → upgrade or fall to §5.2
+  rung 3") so the budget is a rule rather than an intention. §10 now enumerates the seven `scan:secrets`
+  patterns explicitly, with the promo-code pattern deferred to Aug 3 (V6) because its shape is unknown
+  and a guessed rule matches nothing — recorded as open question 6.
