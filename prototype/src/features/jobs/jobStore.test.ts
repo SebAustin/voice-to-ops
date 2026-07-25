@@ -1,13 +1,14 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   getJobsSnapshot,
+  hydrateFromStorage,
   loadDemoJobs,
   resetDemoData,
   saveJob,
   toggleActionItemDone,
 } from "@/features/jobs/jobStore";
 import { totalOpenActionCount } from "@/features/jobs/openActions";
-import type { Job } from "@/features/jobs/types";
+import { JOB_STORE_STORAGE_KEY, type Job } from "@/features/jobs/types";
 
 describe("jobStore — empty -> seed -> reset cycle (PLAN.md §4.5)", () => {
   beforeEach(() => {
@@ -67,5 +68,54 @@ describe("jobStore — empty -> seed -> reset cycle (PLAN.md §4.5)", () => {
 
     toggleActionItemDone(job.id, actionId);
     expect(totalOpenActionCount(getJobsSnapshot())).toBe(before);
+  });
+});
+
+describe("jobStore — hydrateFromStorage never crashes on garbage (SECURITY.md L-3)", () => {
+  let warnSpy: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    resetDemoData();
+    window.localStorage.clear();
+    warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    warnSpy.mockRestore();
+  });
+
+  it("discards a corrupt entry but keeps a valid one from the same mirror, with a console.warn", () => {
+    loadDemoJobs();
+    const validJob = getJobsSnapshot()[0];
+    resetDemoData();
+    window.localStorage.clear();
+
+    window.localStorage.setItem(
+      JOB_STORE_STORAGE_KEY,
+      JSON.stringify([validJob, { totally: "not a job" }, "just a string", 42]),
+    );
+
+    hydrateFromStorage();
+
+    const jobs = getJobsSnapshot();
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0].id).toBe(validJob.id);
+    expect(warnSpy).toHaveBeenCalled();
+  });
+
+  it("starts from empty (never throws) when the stored value is invalid JSON", () => {
+    window.localStorage.setItem(JOB_STORE_STORAGE_KEY, "{not valid json");
+
+    expect(() => hydrateFromStorage()).not.toThrow();
+    expect(getJobsSnapshot()).toEqual([]);
+    expect(warnSpy).toHaveBeenCalled();
+  });
+
+  it("starts from empty (never throws) when the stored value is valid JSON but not an array", () => {
+    window.localStorage.setItem(JOB_STORE_STORAGE_KEY, JSON.stringify({ not: "an array" }));
+
+    expect(() => hydrateFromStorage()).not.toThrow();
+    expect(getJobsSnapshot()).toEqual([]);
+    expect(warnSpy).toHaveBeenCalled();
   });
 });

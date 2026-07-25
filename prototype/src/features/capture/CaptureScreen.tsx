@@ -10,6 +10,7 @@ import { saveJob } from "@/features/jobs/jobStore";
 import type { Job } from "@/features/jobs/types";
 import { TranscriptPanel } from "@/features/report/TranscriptPanel";
 import { FIXTURES } from "@/lib/fixtures";
+import type { Warning } from "@/lib/providers/types";
 import type { Finding } from "@/lib/report/schema";
 import "@/features/capture/capture.css";
 import "@/features/report/report.css";
@@ -30,6 +31,26 @@ function severityBreakdownLabel(findings: Finding[]): string {
   return SEVERITY_ORDER.filter((severity) => counts[severity] > 0)
     .map((severity) => `${counts[severity]} ${severity}`)
     .join(" · ");
+}
+
+/**
+ * UX-SPEC §5.3b — "the report renders normally, but flagged." Before this
+ * fix, the Review section (unlike `ReportView`/Job Detail after save) never
+ * surfaced `state.warnings` at all, so a user could hit Save without ever
+ * seeing that a finding's evidence failed grounding. Reuses the exact banner
+ * text and `report-view__grounding-banner` class `ReportView` already uses
+ * post-save, so the pre- and post-save warning presentation match.
+ */
+function reviewWarningBanner(warnings: Warning[]): string | null {
+  if (warnings.some((w) => w.code === "grounding_description")) {
+    return "Some findings could not be matched to the transcript.";
+  }
+  const ungroundedFindingCount = new Set(
+    warnings.filter((w) => w.code === "grounding_evidence" && w.findingId).map((w) => w.findingId),
+  ).size;
+  if (ungroundedFindingCount === 0) return null;
+  const plural = ungroundedFindingCount === 1 ? "" : "s";
+  return `${ungroundedFindingCount} finding${plural} flagged: Unverified quote.`;
 }
 
 /**
@@ -66,6 +87,7 @@ export function CaptureScreen() {
   }
 
   const severityBreakdown = state.report && state.report.findings.length > 0 ? severityBreakdownLabel(state.report.findings) : "";
+  const warningBanner = reviewWarningBanner(state.warnings);
 
   return (
     <main className="capture-screen">
@@ -156,6 +178,11 @@ export function CaptureScreen() {
       {state.step === "ready" && state.report && state.transcript && (
         <section className="capture-screen__section">
           <h2 className="capture-screen__section-title">3. Review</h2>
+          {warningBanner && (
+            <p className="report-view__grounding-banner" role="status">
+              {warningBanner}
+            </p>
+          )}
           <div className="report-view capture-screen__review">
             <div className="report-view__transcript">
               <TranscriptPanel transcript={state.transcript} />

@@ -1,4 +1,5 @@
 import { buildDemoJobs } from "@/features/jobs/demoSeed";
+import { jobSchema } from "@/features/jobs/jobSchema";
 import { JOB_STORE_STORAGE_KEY, type Job } from "@/features/jobs/types";
 
 /**
@@ -36,19 +37,49 @@ export function getJobsSnapshot(): Job[] {
   return jobs;
 }
 
-/** Reads the localStorage mirror once. Safe to call multiple times (idempotent if unchanged). */
+/**
+ * Reads the localStorage mirror once. Safe to call multiple times
+ * (idempotent if unchanged).
+ *
+ * SECURITY.md L-3 — every entry is Zod-validated against `jobSchema` before
+ * it reaches `jobs`; a corrupt or wrong-shaped entry is dropped with a
+ * `console.warn` rather than trusted via an unchecked cast. Never throws:
+ * invalid JSON, a non-array payload, and a per-entry schema mismatch are all
+ * handled without crashing the app.
+ */
 export function hydrateFromStorage(): void {
   if (typeof window === "undefined") return;
   const raw = window.localStorage.getItem(JOB_STORE_STORAGE_KEY);
   if (!raw) return;
+
+  let parsed: unknown;
   try {
-    const parsed = JSON.parse(raw) as Job[];
-    jobs = parsed;
-    notify();
+    parsed = JSON.parse(raw);
   } catch {
-    // A corrupted localStorage mirror is not fatal — start from empty rather than crash the app.
+    console.warn("[jobStore] Corrupt localStorage mirror (invalid JSON) — starting from empty.");
     jobs = [];
+    notify();
+    return;
   }
+
+  if (!Array.isArray(parsed)) {
+    console.warn("[jobStore] Corrupt localStorage mirror (expected an array) — starting from empty.");
+    jobs = [];
+    notify();
+    return;
+  }
+
+  const validJobs: Job[] = [];
+  for (const entry of parsed) {
+    const result = jobSchema.safeParse(entry);
+    if (result.success) {
+      validJobs.push(result.data);
+    } else {
+      console.warn("[jobStore] Discarding a corrupt job entry from localStorage:", result.error.message);
+    }
+  }
+  jobs = validJobs;
+  notify();
 }
 
 export function loadDemoJobs(): void {
