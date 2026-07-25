@@ -1,0 +1,110 @@
+/**
+ * Design tokens — verbatim from design/UX-SPEC.md §4.
+ *
+ * Portable as-is into a native.builder Builder-agent prompt ("use these exact
+ * custom properties in `index.css`") — see UX-SPEC §9. Do not hand-edit
+ * values here without updating UX-SPEC §4 in the same change (PLAN.md RK-8).
+ *
+ * Font loading note (UX-SPEC §4.2): the prototype ships NO webfonts. The
+ * named families stay first in each stack so a developer with them installed
+ * sees the intended design, but nothing is ever fetched or self-hosted — the
+ * prototype's hard gate is zero network calls (NFR-2). In practice this
+ * resolves to system-ui / ui-monospace. The native.builder entry loads the
+ * real families.
+ */
+
+:root {
+  /* ---- Color: Surfaces ---- */
+  --color-bg: #F5F3EE;           /* page background — warm paper, not white */
+  --color-bg-inset: #EDEAE2;     /* zebra rows, inset panels */
+  --color-surface: #FFFFFF;      /* cards */
+  --color-border: #D8D3C7;       /* hairline rules */
+  --color-border-strong: #1C1B19;/* heavy dividers, table header underline */
+
+  /* ---- Color: Ink ---- */
+  --color-ink: #1C1B19;          /* primary text — 15.5:1 on --color-bg */
+  --color-ink-muted: #55524A;    /* secondary text — 7.0:1 on --color-bg */
+  --color-ink-inverse: #F5F3EE;  /* text on dark/accent fills */
+
+  /* ---- Color: Accent (safety-orange — primary action + in-progress only) ---- */
+  --color-accent: #E8590C;       /* icons, borders, focus ring — 3.6:1 vs white (non-text) */
+  --color-accent-strong: #B54708;/* button fill w/ white text — 5.8:1, AA text-safe */
+  --color-accent-tint: #FDEEE3;  /* accent-tinted backgrounds */
+
+  /* ---- Color: Status (job / pipeline) ---- */
+  --color-status-pending: #8A8577;
+  --color-status-processing: var(--color-accent-strong);
+  --color-status-ready: #1E7A4C;
+  --color-status-error: #B3261E;
+
+  /* ---- Color: Severity (findings — schema enum is exactly: critical | major | minor) ---- */
+  --color-severity-critical-bg: #FDE7E4;
+  --color-severity-critical-text: #7A1B0D;
+  --color-severity-critical-border: #C4361B;
+
+  --color-severity-major-bg: #FDEEDB;
+  --color-severity-major-text: #7A3E05;
+  --color-severity-major-border: #C9700A;
+
+  --color-severity-minor-bg: #E7EEF3;
+  --color-severity-minor-text: #1F4A66;
+  --color-severity-minor-border: #4A7C99;
+
+  /* ---- Color: Feedback ---- */
+  --color-success: #1E7A4C;
+  --color-danger: #B3261E;
+  --color-link: #1F5FAD;
+
+  /* ---- Typography ---- */
+  --font-display: "Archivo Expanded", "Barlow Condensed", system-ui, sans-serif; /* headings, job IDs, screen titles */
+  --font-body: "Inter", system-ui, -apple-system, sans-serif;                    /* body, labels, buttons */
+  --font-mono: "IBM Plex Mono", "JetBrains Mono", ui-monospace, monospace;        /* transcript, timestamps, counts, job numbers */
+
+  --text-xs: 0.75rem;   --leading-xs: 1rem;     /* 12/16 — chip labels, timestamps */
+  --text-sm: 0.875rem;  --leading-sm: 1.25rem;  /* 14/20 — secondary text, table meta */
+  --text-base: 1rem;    --leading-base: 1.5rem; /* 16/24 — body */
+  --text-md: 1.125rem;  --leading-md: 1.75rem;  /* 18/28 — findings/action item text */
+  --text-lg: 1.375rem;  --leading-lg: 1.75rem;  /* 22/28 — card/section titles */
+  --text-xl: 1.75rem;   --leading-xl: 2.25rem;  /* 28/36 — screen titles */
+  --text-2xl: 2.25rem;  --leading-2xl: 2.5rem;  /* 36/40 — dashboard job count stamp */
+
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-display: 700; /* headings only, always --font-display */
+
+  /* ---- Spacing — 4px base scale ---- */
+  --space-1: 0.25rem;  /* 4px  — icon-to-label gaps */
+  --space-2: 0.5rem;   /* 8px  — chip padding */
+  --space-3: 0.75rem;  /* 12px — compact card padding */
+  --space-4: 1rem;     /* 16px — default component padding */
+  --space-5: 1.5rem;   /* 24px — card gaps, section padding */
+  --space-6: 2rem;     /* 32px — section-to-section */
+  --space-7: 3rem;     /* 48px — screen top padding */
+  --space-8: 4rem;     /* 64px — screen max vertical rhythm */
+
+  /* ---- Radius — mostly sharp, industrial (not soft/bubbly) ---- */
+  --radius-sm: 2px;    /* inputs, buttons */
+  --radius-md: 4px;    /* cards, panels */
+  --radius-lg: 8px;    /* the email slide-over panel corner (mobile sheet) */
+  --radius-pill: 999px;/* status chips, severity badges */
+
+  /* ---- Elevation — flat aesthetic; shadows reserved for overlays only ---- */
+  --shadow-sm: 0 1px 2px rgba(28, 27, 25, 0.08);   /* dropdowns, tooltips */
+  --shadow-md: 0 4px 12px rgba(28, 27, 25, 0.12);  /* toasts */
+  --shadow-panel: -8px 0 24px rgba(28, 27, 25, 0.18); /* email slide-over */
+
+  /* ---- Motion ---- */
+  --duration-fast: 120ms;
+  --duration-normal: 200ms;
+  --duration-slow: 320ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration-normal: 0ms;
+    --duration-slow: 0ms;
+  }
+}
