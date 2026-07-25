@@ -6,17 +6,25 @@ import hvac002 from "../../../fixtures/hvac-002-routine-pm.json";
 import hvac003 from "../../../fixtures/hvac-003-hypothetical-trap.json";
 import hvac004 from "../../../fixtures/hvac-004-messy-lowinfo.json";
 
-/** The grader-configuration shape (design/AI-QUALITY.md §3/§5.1). Only the
- * fields the prototype actually reads are modeled; the rest is eval-harness
- * territory (M4). */
-const checksSchema = z
-  .object({
-    findingsCount: z.number().int(),
-    actionItemsCount: z.number().int(),
-    materialsCount: z.number().int(),
-    unclearCountTolerance: z.number().int(),
-  })
-  .loose();
+/** The grader-configuration shape (design/AI-QUALITY.md §3/§5.1), fully typed
+ * for the M4 eval harness (`evals/grade.ts`). */
+const checksSchema = z.object({
+  findingsCount: z.number().int(),
+  actionItemsCount: z.number().int(),
+  materialsCount: z.number().int(),
+  unclearCountTolerance: z.number().int(),
+  requiredSeverities: z.object({
+    critical: z.number().int(),
+    major: z.number().int(),
+    minor: z.number().int(),
+  }),
+  summaryMustMention: z.array(z.array(z.string())),
+  summaryMustNotMention: z.array(z.string()),
+  forbiddenFindingKeywords: z.array(z.string()),
+  blocking: z.boolean().optional(),
+});
+
+export type FixtureChecks = z.infer<typeof checksSchema>;
 
 const fixtureFileSchema = z.object({
   id: z.string(),

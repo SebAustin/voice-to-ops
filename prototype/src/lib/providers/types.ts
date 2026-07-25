@@ -22,7 +22,10 @@ export type PipelineErrorCode =
   | "no_fixture_matched"
   | "resume_unsupported_in_mock"
   | "not_implemented"
-  | "invalid_request";
+  | "invalid_request"
+  | "server_budget_exceeded"
+  | "transcription_failed"
+  | "transcription_timeout";
 
 /**
  * A pipeline-level failure. `stage` names the guardrail id (e.g. `"O-3"`)
@@ -54,7 +57,7 @@ export interface Warning {
 
 export type TranscribeInput =
   | { kind: "fixture"; fixtureId: string }
-  | { kind: "audio"; filename: string; mimeType: string }
+  | { kind: "audio"; bytes: Uint8Array; mimeType: string; filename: string }
   | { kind: "resume"; jobId: string };
 
 export interface TranscribeOutput {

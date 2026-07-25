@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { MALFORMED_FIXTURES } from "@/lib/report/__fixtures__/malformed";
 import { applyInputGuardrails, cleanTranscript, MAX_TRANSCRIPT_CHARS } from "@/lib/report/guardrailsInput";
@@ -168,5 +170,16 @@ describe("O-7/O-8 — grounding warnings", () => {
     const transcript = "the fan bearing's got a little play in it, nothing else to report today";
     const warnings = groundingWarnings(report, transcript);
     expect(warnings.some((w) => w.code === "grounding_evidence")).toBe(false);
+  });
+});
+
+describe("I-7 ownership — guardrails.ts must never grow a second session-call counter", () => {
+  it("no guardrails module references MAX_LLM_CALLS_PER_SESSION or a call-count counter (PLAN.md §4.4/§10 — httpClient.ts owns I-7 alone)", () => {
+    const guardrailModules = ["guardrails.ts", "guardrailsInput.ts", "guardrailsOutput.ts", "guardrailsPostCheck.ts"];
+    for (const file of guardrailModules) {
+      const source = readFileSync(join(__dirname, file), "utf8");
+      expect(source, `${file} must not reference MAX_LLM_CALLS_PER_SESSION`).not.toContain("MAX_LLM_CALLS_PER_SESSION");
+      expect(source, `${file} must not reference reserveModelCall`).not.toContain("reserveModelCall");
+    }
   });
 });

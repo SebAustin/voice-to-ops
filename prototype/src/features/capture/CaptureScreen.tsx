@@ -56,7 +56,7 @@ export function CaptureScreen() {
       <section className="capture-screen__section">
         <h2 className="capture-screen__section-title">1. Source</h2>
         <div className="capture-screen__sources">
-          <UploadDropzone onFileSelected={(filename) => start(filename)} disabled={busy} />
+          <UploadDropzone onFileSelected={(file) => start(file)} disabled={busy} />
           <div className="demo-fixture-picker">
             <p className="upload-dropzone__hint">
               No live provider is wired up yet (mock mode) — pick a demo transcript instead:

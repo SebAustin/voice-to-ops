@@ -166,15 +166,28 @@ function matchesGenericExtension(path) {
   return false;
 }
 
-/** A pure UPPER_SNAKE_CASE run is a constant/identifier name, not a secret — real
- * tokens are essentially never all-uppercase-with-underscores-only. */
+/**
+ * Shapes that are structured, readable identifiers rather than secrets —
+ * real tokens are essentially never all-uppercase-with-underscores-only, a
+ * pure letters-only camelCase word, or a run of all-lowercase hyphen/underscore
+ * -separated words. Real secrets (base64/hex/URL-safe tokens) almost always
+ * mix in digits, which disqualifies all three shapes below — and even a
+ * hypothetical letters-only secret with this exact shape would still be
+ * caught by the dedicated `sk-`/`sb_`/JWT rules regardless of this exemption.
+ */
 const CONSTANT_NAME_SHAPE = /^[A-Z_]+$/;
+const CAMEL_CASE_WORD_SHAPE = /^[a-z]+(?:[A-Z][a-z]*)*$/;
+const KEBAB_OR_SNAKE_WORD_SHAPE = /^[a-z]+(?:[-_][a-z]+)+$/;
+
+function looksLikePlainIdentifier(run) {
+  return CONSTANT_NAME_SHAPE.test(run) || CAMEL_CASE_WORD_SHAPE.test(run) || KEBAB_OR_SNAKE_WORD_SHAPE.test(run);
+}
 
 /** Rule 7 — generic high-entropy catch-all, scoped to the file types PLAN.md §10 names. */
 function findGenericHits(line) {
   const runs = line.match(/[A-Za-z0-9_-]{32,}/g);
   if (!runs) return [];
-  return runs.filter((run) => !CONSTANT_NAME_SHAPE.test(run) && !isAllowlisted(run));
+  return runs.filter((run) => !looksLikePlainIdentifier(run) && !isAllowlisted(run));
 }
 
 /** `.env.example` is allowed to *name* key vars, but every value must be empty. */

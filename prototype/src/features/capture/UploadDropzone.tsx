@@ -3,7 +3,7 @@
 import type { ChangeEvent } from "react";
 
 interface UploadDropzoneProps {
-  onFileSelected: (filename: string) => void;
+  onFileSelected: (file: File) => void;
   disabled?: boolean;
 }
 
@@ -12,15 +12,15 @@ interface UploadDropzoneProps {
  * `<input type="file">`, never disabled based on feature detection (that's
  * the record button's job, not built here — see PLAN.md's cut order).
  *
- * Mock-mode note: real audio bytes are never decoded pre-window (no
- * Speechmatics key exists yet); the mock transcriber maps the filename to a
- * fixture transcript (`inferFixtureIdFromFilename`). This keeps a genuine
- * upload interaction working end to end without a live provider.
+ * The real `File` (not just its name) is handed to the caller so its bytes
+ * can travel to `/api/transcribe` — required for the live Speechmatics
+ * adapter (M5). Mock mode still ignores the bytes and maps the filename to
+ * a fixture transcript (`inferFixtureIdFromFilename`).
  */
 export function UploadDropzone({ onFileSelected, disabled = false }: UploadDropzoneProps) {
   function handleChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
-    if (file) onFileSelected(file.name);
+    if (file) onFileSelected(file);
   }
 
   return (

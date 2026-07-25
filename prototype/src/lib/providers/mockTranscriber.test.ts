@@ -22,8 +22,13 @@ describe("mockTranscriber", () => {
     expect(inferFixtureIdFromFilename("site-note.m4a")).toBe("hvac-001-rtu-critical");
   });
 
-  it("resolves an audio upload to the matching fixture's transcript", async () => {
-    const result = await mockTranscriber.transcribe({ kind: "audio", filename: "clip-002.wav", mimeType: "audio/wav" });
+  it("resolves an audio upload to the matching fixture's transcript, ignoring the actual bytes", async () => {
+    const result = await mockTranscriber.transcribe({
+      kind: "audio",
+      filename: "clip-002.wav",
+      mimeType: "audio/wav",
+      bytes: new Uint8Array([1, 2, 3]),
+    });
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.value.transcript).toBe(FIXTURES.find((f) => f.id === "hvac-002-routine-pm")!.transcript);
   });

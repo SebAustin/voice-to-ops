@@ -99,3 +99,12 @@ test("fixture 004 renders three unclear entries and zero findings, never a blank
   await expect(page.getByText("No findings recorded on this visit.")).toBeVisible();
   await expect(page.getByText("Not determined on this visit (3)")).toBeVisible();
 });
+
+test("real file upload — bytes travel end to end through /api/transcribe (M5 contract)", async ({ page }) => {
+  await page.goto("/jobs/new");
+  const buffer = Buffer.from("fake audio bytes, contents are ignored in mock mode");
+  await page.locator('input[type="file"]').setInputFiles({ name: "site-note-002.wav", mimeType: "audio/wav", buffer });
+
+  await expect(page.getByText("Report ready.")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("Findings 1")).toBeVisible();
+});

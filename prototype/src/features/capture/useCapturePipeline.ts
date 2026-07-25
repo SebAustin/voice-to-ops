@@ -78,6 +78,18 @@ function inferFixtureIdFromFilename(filename: string): string {
   return (match && byNumber[match[1]]) || "hvac-001-rtu-critical";
 }
 
+/** Browser-side base64 encoding, chunked to stay well under call-stack/argument limits for large files. */
+async function fileToBase64(file: File): Promise<string> {
+  const buffer = await file.arrayBuffer();
+  const bytes = new Uint8Array(buffer);
+  const CHUNK_SIZE = 0x8000;
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += CHUNK_SIZE) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + CHUNK_SIZE));
+  }
+  return btoa(binary);
+}
+
 async function postJson<T>(url: string, body: unknown): Promise<{ ok: true; value: T } | { ok: false; error: { message: string; rawText?: string } }> {
   const response = await fetch(url, {
     method: "POST",
@@ -106,15 +118,17 @@ export function useCapturePipeline() {
   }, []);
 
   const start = useCallback(
-    async (filename: string) => {
-      dispatch({ type: "START", filename });
-      const fixtureId = inferFixtureIdFromFilename(filename);
+    async (file: File) => {
+      dispatch({ type: "START", filename: file.name });
+      const fixtureId = inferFixtureIdFromFilename(file.name);
       dispatch({ type: "TRANSCRIBE_START", fixtureId });
 
+      const audioBase64 = await fileToBase64(file);
       const result = await postJson<{ transcript: string }>("/api/transcribe", {
         kind: "audio",
-        filename,
-        mimeType: "audio/wav",
+        filename: file.name,
+        mimeType: file.type || "audio/wav",
+        audioBase64,
       });
       if (!result.ok) {
         dispatch({ type: "TRANSCRIBE_ERR", message: result.error.message });
