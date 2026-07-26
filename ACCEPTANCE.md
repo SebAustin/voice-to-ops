@@ -38,4 +38,4 @@ Deliverable A: `prototype/` (local, mock-first blueprint). Deliverable B: `hacka
 
 ## Build log (commit history)
 
-See `git log --oneline` — 12 commits from intake (`5df54a3`) to acceptance, each phase committed with explicit paths after its gate ran green.
+See `git log --oneline` — commits run from intake (`5df54a3`) through acceptance and retrospective; each phase was committed with explicit paths after its gate ran green. (The count grows with the repo; the log is the record.)
