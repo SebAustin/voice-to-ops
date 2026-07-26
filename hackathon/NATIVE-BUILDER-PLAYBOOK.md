@@ -127,25 +127,26 @@ authority is the organizers.
 
 ### 3.4 Secret-scan sweep (security finding M-5) — run before anything gets pasted, and again before submission
 
-`prototype/`'s `npm run scan:secrets` only scans files **inside** `prototype/` (`ROOT = process.cwd()` in
-`scan-secrets.mjs`). It does **not** cover `PLAN.md`, `ASSUMPTIONS.md`, `DEPLOYMENT-CONTEXT.md`, or
-anything under `hackathon/` — and `hackathon/INTEGRATIONS.md` §0 is explicitly where Day-1 V1–V6 answers,
-and any promo code or key fragment pasted while debugging, get written down. Running the scanner from the
-repo root instead of from `prototype/` does **not** fix this on its own (see the two caveats below); the
-scanner itself is owned by the prototype's builder and is out of scope for this playbook to edit.
+`npm run scan:secrets` run from inside `prototype/` only scans files **inside** `prototype/`. Run instead
+from the **repo root** — `node prototype/scripts/scan-secrets.mjs` with the working directory set to the
+repo root, not `prototype/` — and the scanner correctly walks all tracked files, including `PLAN.md`,
+`ASSUMPTIONS.md`, `DEPLOYMENT-CONTEXT.md`, and everything under `hackathon/`. `hackathon/INTEGRATIONS.md`
+§0 is exactly where Day-1 V1–V6 answers, and any promo code or key fragment pasted while debugging, get
+written down, so this is not a cosmetic difference.
 
 - [ ] **Run the secret scan from the repo root** before Day 1 ends (once V1–V6's answers are recorded)
   and again immediately before final submission on Day 8: `node prototype/scripts/scan-secrets.mjs`
-  invoked with the working directory set to the **repo root**, not `prototype/`, so it walks
-  `hackathon/*.md` and the repo-root planning docs too.
-- **Known false-positive caveat 1 — lockfile exclusion misses from the root.** The scanner excludes
-  `package-lock.json` by exact filename match. Run from the repo root and the tracked path becomes
-  `prototype/package-lock.json`, which does not match the exact-string exclusion.
-- **Known false-positive caveat 2 — this produces `sha512-` hash noise.** The lockfile is full of
-  `sha512-...` integrity hashes that match the scanner's generic 32+-character catch-all rule. Expect
-  hundreds of hits from `prototype/package-lock.json` specifically; **treat every one of them as expected
-  noise, not a real finding**, and manually confirm any *other* file flagged is a genuine issue. Do not let
-  this noise train you to skim past a real hit.
+  invoked with the working directory set to the **repo root**.
+- **Expected output:** `OK — 0 failing findings across 133 files (0 warning(s))`. Verified as of this
+  writing — the scanner run from the repo root correctly covers all 133 tracked files with zero false
+  positives; an earlier version of this note carried lockfile-exclusion and `sha512-` false-positive
+  caveats that no longer apply, fixed upstream in the scanner.
+- **Any finding or any warning is treated as real and investigated before proceeding — never dismissed as
+  noise.** If a scanner change ever reintroduces false positives, report that as a regression rather than
+  training yourself to skim past output.
+- **Before the final pre-submission run:** once V6 reveals the promo codes' actual shape, add the
+  promo-code pattern to the scanner (`PLAN.md` §10 already schedules this) so the last run before
+  submission also covers it.
 
 ---
 

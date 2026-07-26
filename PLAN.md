@@ -618,10 +618,10 @@ two error states, the UnclearPanel, M6.
 
 ## 9. Testing and verification
 
-CI-equivalent (no CI provider is configured — NG-3):
-**`npm run lint && npm run typecheck && npm run test && npm run build`** — all four, because SC-2 and
-NFR-4 name `typecheck` explicitly and `next build` does not reliably fail on type errors in every config.
-`npm run test:e2e` and `npm run eval` run manually before any commit that touches them.
+CI gate (`.github/workflows/ci.yml` — inert until the repo gets a remote, per NG-3 nothing deploys):
+**`npm run lint && npm run typecheck && npm run test && npm run build && npm run test:e2e && npm run scan:secrets`**
+— `typecheck` is explicit because SC-2 and NFR-4 name it and `next build` does not reliably fail on type
+errors in every config. `npm run eval` runs manually before any commit that touches the eval surface.
 
 | Layer | Tool | What it covers | Bar |
 |---|---|---|---|

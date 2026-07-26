@@ -126,8 +126,9 @@ exclusive.**
 - Why recorded here: SC-11 requires this to be documented rather than merely true, so it can be checked by
   reading one file.
 - How verified: `.env.example` ships with empty key fields; `npm run scan:secrets` returns clean; the repo
-  contains no Dockerfile, no CI config, no `vercel.json`/`netlify.toml`, no hosting credentials; the eval
-  results directory contains no live-provider run.
+  contains no Dockerfile, no `vercel.json`/`netlify.toml`, no hosting credentials, and no deployment
+  config (`.github/workflows/ci.yml` exists but is a test-only gate — it deploys nothing and holds no
+  credentials); the eval results directory contains no live-provider run.
 - Override / maintenance: this paragraph must be re-checked (and amended with dates) the first time any live
   call is made — which is scheduled for Aug 3, inside the window, not before.
 
