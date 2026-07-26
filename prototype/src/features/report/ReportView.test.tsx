@@ -73,6 +73,49 @@ describe("ReportView", () => {
     expect(onToggle).toHaveBeenCalledWith(fixture.gold.actionItems[0].id);
   });
 
+  it("UX-SPEC §5.3b — a grounding_evidence warning shows the per-finding 'Unverified quote' badge", () => {
+    const fixture = getFixtureById("hvac-001-rtu-critical")!;
+    const findingId = fixture.gold.findings[0].id;
+    render(
+      <ReportView
+        report={fixture.gold}
+        transcript={fixture.transcript}
+        warnings={[{ code: "grounding_evidence", message: "Evidence not found in transcript.", findingId }]}
+        doneActionItemIds={[]}
+        onToggleActionItem={() => {}}
+      />,
+    );
+    expect(screen.getByText("Unverified quote")).toBeInTheDocument();
+  });
+
+  it("UX-SPEC §5.3b — a grounding_description warning shows the report-level banner", () => {
+    const fixture = getFixtureById("hvac-001-rtu-critical")!;
+    render(
+      <ReportView
+        report={fixture.gold}
+        transcript={fixture.transcript}
+        warnings={[{ code: "grounding_description", message: "Summary could not be grounded." }]}
+        doneActionItemIds={[]}
+        onToggleActionItem={() => {}}
+      />,
+    );
+    expect(screen.getByText("Some findings could not be matched to the transcript.")).toBeInTheDocument();
+  });
+
+  it("no warnings — neither the banner nor the 'Unverified quote' badge renders", () => {
+    const fixture = getFixtureById("hvac-001-rtu-critical")!;
+    render(
+      <ReportView
+        report={fixture.gold}
+        transcript={fixture.transcript}
+        doneActionItemIds={[]}
+        onToggleActionItem={() => {}}
+      />,
+    );
+    expect(screen.queryByText("Unverified quote")).not.toBeInTheDocument();
+    expect(screen.queryByText("Some findings could not be matched to the transcript.")).not.toBeInTheDocument();
+  });
+
   it("action items header reflects done count", () => {
     const fixture = getFixtureById("hvac-001-rtu-critical")!;
     render(

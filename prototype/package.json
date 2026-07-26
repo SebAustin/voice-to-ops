@@ -14,7 +14,8 @@
     "test:e2e": "playwright test",
     "scan:secrets": "node ./scripts/scan-secrets.mjs",
     "demo": "NEXT_TELEMETRY_DISABLED=1 next dev",
-    "eval": "tsx evals/run.ts"
+    "eval": "tsx evals/run.ts",
+    "check": "npm run lint && npm run typecheck && npm run test && npm run build"
   },
   "dependencies": {
     "next": "16.2.11",
