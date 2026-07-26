@@ -137,10 +137,11 @@ written down, so this is not a cosmetic difference.
 - [ ] **Run the secret scan from the repo root** before Day 1 ends (once V1–V6's answers are recorded)
   and again immediately before final submission on Day 8: `node prototype/scripts/scan-secrets.mjs`
   invoked with the working directory set to the **repo root**.
-- **Expected output:** `OK — 0 failing findings across 133 files (0 warning(s))`. Verified as of this
-  writing — the scanner run from the repo root correctly covers all 133 tracked files with zero false
-  positives; an earlier version of this note carried lockfile-exclusion and `sha512-` false-positive
-  caveats that no longer apply, fixed upstream in the scanner.
+- **Expected output:** `OK — 0 failing findings across all tracked files (0 warning(s))` — the file
+  count grows with the repo (it drifts every time a file is added); what matters is the 0. Verified
+  as of this writing — the scanner run from the repo root correctly covers every tracked file with
+  zero false positives; an earlier version of this note carried lockfile-exclusion and `sha512-`
+  false-positive caveats that no longer apply, fixed upstream in the scanner.
 - **Any finding or any warning is treated as real and investigated before proceeding — never dismissed as
   noise.** If a scanner change ever reintroduces false positives, report that as a regression rather than
   training yourself to skim past output.

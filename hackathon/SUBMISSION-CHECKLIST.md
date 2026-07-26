@@ -37,10 +37,9 @@ where it gets produced, an acceptance check, and a trace to the brief's requirem
 - **What it is:** a video walking problem → target user → live end-to-end workflow → native.builder usage
   callout, per FR-15.
 - **Where produced:** recorded on Day 8 (`TIMELINE.md`) from a script in `hackathon/DEMO-SCRIPT.md`.
-- **⚠ OPEN — this checklist item cannot be fully ticked by this M6 batch.** `DEMO-SCRIPT.md` is
-  deliberately **not produced here**: it is owned by a later launch-comms pass that needs the finished
-  native.builder screens to script shots against (a shot list written before the entry exists would be
-  guessing). Resolved when that pass runs, before Day 8.
+- **RESOLVED — `hackathon/DEMO-SCRIPT.md` now exists** (produced by the launch-comms pass, written
+  against the not-yet-built native.builder screens/fixtures per spec; re-check its beats against the
+  actual published entry before recording on Day 8).
 - **Acceptance check (once produced):** video runs ≤3:00, shows the live app (not slides describing it),
   and explicitly names native.builder as the build platform.
 - **Brief wording traced:** `BRIEF.md` §5 item 3; `REQUIREMENTS.md` C-5, FR-15.
@@ -146,11 +145,12 @@ verification answers and any pasted promo code or key fragment land (`hackathon/
   §3.4).
 - **Where produced:** run manually from the repo root; the scanner itself is owned by the prototype's
   builder and is not edited by this checklist.
-- **Expected output:** `OK — 0 failing findings across 133 files (0 warning(s))`. Verified as of this
-  writing: run from the repo root, the scanner now correctly walks all 133 tracked files, including
-  `PLAN.md` and everything under `hackathon/`, and returns clean with **zero** warnings — the
-  lockfile-exclusion and `sha512-` false-positive behavior noted in an earlier draft of this checklist no
-  longer applies; it was fixed upstream in the scanner.
+- **Expected output:** `OK — 0 failing findings across all tracked files (0 warning(s))` — the file
+  count grows with the repo (it drifts every time a file is added); what matters is the 0. Verified
+  as of this writing: run from the repo root, the scanner correctly walks every tracked file,
+  including `PLAN.md` and everything under `hackathon/`, and returns clean with **zero** warnings —
+  the lockfile-exclusion and `sha512-` false-positive behavior noted in an earlier draft of this
+  checklist no longer applies; it was fixed upstream in the scanner.
 - **Acceptance check:** the run must print exactly `0 failing findings` **and** `0 warning(s))`. **Any
   finding or warning is treated as real and investigated before submitting — never dismissed as noise.**
   If a future scanner change reintroduces false positives, that is itself a regression to report, not a
