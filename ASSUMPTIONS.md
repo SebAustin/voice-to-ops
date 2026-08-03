@@ -131,6 +131,12 @@ exclusive.**
   credentials); the eval results directory contains no live-provider run.
 - Override / maintenance: this paragraph must be re-checked (and amended with dates) the first time any live
   call is made — which is scheduled for Aug 3, inside the window, not before.
+- **Amendment (2026-08-03, in-window):** the prep-phase attestation above stands unchanged for its stated
+  period (2026-07-25 → 2026-08-02). On Aug 3 — inside the window — the repo was pushed to
+  `github.com/SebAustin/voice-to-ops` (public) and the prototype was deployed **in mock mode** to
+  `voice-to-ops-prototype.vercel.app` as a rehearsal/supplementary demo (no keys, no live provider calls,
+  free tier, $0). This Vercel URL is NOT the submission's Demo Application URL — that must be the
+  native.builder entry built during the window.
 
 **A-13. The four fixture transcripts are recorded as audio *during* the window, not before it.**
 - Why: Recording requires the user personally (it is their voice, their phone) and cannot be scheduled by
