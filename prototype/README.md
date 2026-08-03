@@ -26,10 +26,10 @@ All of PLAN.md's milestones (M0–M5) are implemented:
   API** — no provider key exists pre-window (`ASSUMPTIONS.md` C-2); first live exercise happens
   Aug 3.
 
-Verified as of this writing: **233 unit/component tests** (Vitest) across 26 files, **10 E2E
+Verified as of this writing: **307 unit/component tests** (Vitest) across 31 files, **12 E2E
 specs** (Playwright, one demo-path suite + one accessibility suite), and coverage over the
 NFR-5-named globs (`src/lib/**`, `src/features/jobs/**`, `src/features/report/**`) at
-**93% statements / 84% branches / 91% functions / 95% lines** — all above the enforced 80%
+**93% statements / 84% branches / 90% functions / 95% lines** — all above the enforced 80%
 threshold (`npm run test:coverage`).
 
 ## Requirements

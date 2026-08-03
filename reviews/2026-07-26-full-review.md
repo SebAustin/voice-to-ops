@@ -2,7 +2,7 @@
 
 Reviewers: robustness-reviewer (verdict REWORK), react-reviewer (clean; 1 HIGH). Baseline at review time: gate green, 233 unit / 10 e2e. Status column updated as fixes land.
 
-**Fix pass complete (this session):** all 23 findings addressed — 20 fixed as specified, 3 fixed with a documented refinement or judgment call (see notes). Gate re-run green: 307 unit tests (up from 233), 15 e2e (up from 10), `npm run eval` all 15 gates PASS, coverage thresholds hold.
+**Fix pass complete (this session):** all 23 findings addressed — 20 fixed as specified, 3 fixed with a documented refinement or judgment call (see notes). Gate re-run green: 307 unit tests (up from 233), 12 e2e (up from 10), `npm run eval` all 15 gates PASS, coverage thresholds hold.
 
 ## HIGH (blocking)
 

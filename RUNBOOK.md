@@ -46,8 +46,8 @@ Run individually when iterating:
 |---|---|
 | `npm run lint` | ESLint flat config, zero warnings required |
 | `npm run typecheck` | `tsc --noEmit` |
-| `npm run test` | Vitest unit/component tests (233 tests / 26 files, confirmed passing) |
-| `npm run test:coverage` | Vitest + v8 coverage against the NFR-5 globs (`src/lib/**`, `src/features/jobs/**`, `src/features/report/**`); enforced at 80%, currently 93/84/91/95% |
+| `npm run test` | Vitest unit/component tests (307 tests / 31 files, confirmed passing) |
+| `npm run test:coverage` | Vitest + v8 coverage against the NFR-5 globs (`src/lib/**`, `src/features/jobs/**`, `src/features/report/**`); enforced at 80%, currently 93/84/90/95% |
 | `npm run build` | Production build (also runs the TS check) |
 | `npm run test:e2e` | Playwright — 10 specs across `e2e/demo.spec.ts` (8) and `e2e/a11y.spec.ts` (2). Requires Chromium: `npx playwright install chromium` (one-time) |
 

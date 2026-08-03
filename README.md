@@ -101,9 +101,9 @@ begins.
 
 - Prototype milestones M0–M5 (scaffold, mock pipeline, full screen set, eval harness, live
   adapters code-complete) — see `prototype/README.md` for the milestone-by-milestone breakdown.
-- 233 unit/component tests (Vitest, 26 files) and 10 Playwright E2E specs, all passing.
+- 307 unit/component tests (Vitest, 31 files) and 12 Playwright E2E specs, all passing.
 - Coverage over the NFR-5-named globs (`src/lib/**`, `src/features/jobs/**`,
-  `src/features/report/**`): 93% statements / 84% branches / 91% functions / 95% lines — above the
+  `src/features/report/**`): 93% statements / 84% branches / 90% functions / 95% lines — above the
   enforced 80% threshold.
 - `npm run eval` — all Gate A (blocking) and Gate B (target) checks pass in mock mode, with the
   grader itself validated against 8 deliberately mutated payloads (not just `produced === gold`).

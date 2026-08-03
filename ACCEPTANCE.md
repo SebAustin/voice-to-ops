@@ -9,7 +9,7 @@ Deliverable A: `prototype/` (local, mock-first blueprint). Deliverable B: `hacka
 | SC | Criterion | Verdict | Evidence |
 |----|-----------|---------|----------|
 | SC-1 | One-command mock demo, zero config | **PASS** | `npm run demo` under `env -i`: server ready, `/api/health` reports both providers `mock`, demo path served. Documented as THE command in `prototype/README.md`. |
-| SC-2 | lint, typecheck, test, build all exit 0 | **PASS** | Verifier-run: LINT/TYPECHECK/TEST/BUILD/E2E/SCAN exit codes all 0. 233 unit tests (26 files), 10 Playwright specs. |
+| SC-2 | lint, typecheck, test, build all exit 0 | **PASS** | Verifier-run: LINT/TYPECHECK/TEST/BUILD/E2E/SCAN exit codes all 0. 233 unit tests (26 files), 10 Playwright specs at acceptance; a post-acceptance review round (2026-07-26, SOLID 96/100) raised these to 307 tests / 31 files / 12 specs — see `reviews/2026-07-26-full-review.md`. |
 | SC-3 | Schema rejection proven by test | **PASS** | 8 malformed payload fixtures each rejected; "never ok:true for a rejected payload" test; live route check returns typed error envelope. |
 | SC-4 | ≥3 distinct fixture scenarios | **PASS** | 4 fixtures: 001 (5 findings/6 actions/3 materials), 002 (restraint case), 003 (hypothetical-trap), 004 (low-info → unclear[]). Byte-stable across runs. |
 | SC-5 | Live mode is a config flip, not a code change | **PASS** | Factory identity check under live env → live adapters; under empty env → mocks; missing key fails fast with a named error. |
