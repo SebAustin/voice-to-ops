@@ -8,6 +8,11 @@ spec — this README only covers running and verifying this directory.
 screens and secrets topology before the native.builder build week (Aug 3–10, 2026). See
 `PLAN.md` §1 for the full framing.
 
+**Live rehearsal deploy:** <https://voice-to-ops-prototype.vercel.app> — this is a mock-mode
+deployment of this exact directory (Vercel, zero provider keys), used to rehearse the demo path
+and to run the e2e suite against a real deployed URL. It is **not** the hackathon entry — see the
+root `README.md`'s framing note.
+
 ## Status
 
 All of PLAN.md's milestones (M0–M5) are implemented:
@@ -88,6 +93,29 @@ A GitHub Actions workflow (`.github/workflows/ci.yml`) already codifies this sam
 `test:e2e` and `scan:secrets` — it is committed but **inert**: no remote exists yet during prep
 (no CI provider runs it — `REQUIREMENTS.md` NG-3), so it will start running the first time this
 repo is pushed to a real GitHub remote.
+
+## Test against a deployed URL
+
+`playwright.prod.config.ts` reuses the same `e2e/` specs as the local config but points at an
+already-running deployment instead of booting a local dev server (no `webServer` block). It
+defaults to the live rehearsal deploy:
+
+```bash
+cd prototype
+npx playwright test --config=playwright.prod.config.ts
+```
+
+Point it at a different deployment (e.g. a preview URL) with `PLAYWRIGHT_BASE_URL`:
+
+```bash
+PLAYWRIGHT_BASE_URL=https://your-preview-url.vercel.app \
+  npx playwright test --config=playwright.prod.config.ts
+```
+
+All 12 specs pass against the live rehearsal deploy as of 2026-08-03. Two documented differences
+from the local suite (not defects): `/api/dev/reset-budget` intentionally 404s in production (a
+`NODE_ENV` guard), and `localStorage` is per-origin and persists across runs against the same
+deployment — safe to re-run repeatedly since every spec clears it in `beforeEach`.
 
 ## Environment
 

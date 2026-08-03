@@ -128,8 +128,18 @@ describe("jobStore — RM-1: a persist() failure never aborts the mutation or lo
   });
 
   it("saveJob still updates in-memory state and notifies subscribers even when localStorage.setItem throws", () => {
-    const setItemSpy = vi.spyOn(window.localStorage, "setItem").mockImplementation(() => {
+    // Replace the window.localStorage property wholesale for this test.
+    // Spying on either the instance or Storage.prototype is environment-
+    // dependent (jsdom's Storage proxy vs Node's built-in localStorage differ
+    // between local and CI), but persist() always resolves the property off
+    // `window`, so a property-level swap intercepts it everywhere.
+    const originalDescriptor = Object.getOwnPropertyDescriptor(window, "localStorage");
+    const setItemSpy = vi.fn(() => {
       throw new DOMException("QuotaExceededError");
+    });
+    Object.defineProperty(window, "localStorage", {
+      configurable: true,
+      value: { setItem: setItemSpy },
     });
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
 
@@ -158,9 +168,12 @@ describe("jobStore — RM-1: a persist() failure never aborts the mutation or lo
     expect(getJobsSnapshot()).toHaveLength(1);
     expect(getJobsSnapshot()[0].id).toBe("job-quota-test");
     expect(warnSpy).toHaveBeenCalled();
+    expect(setItemSpy).toHaveBeenCalled();
 
     unsubscribe();
-    setItemSpy.mockRestore();
+    if (originalDescriptor) {
+      Object.defineProperty(window, "localStorage", originalDescriptor);
+    }
     warnSpy.mockRestore();
   });
 });

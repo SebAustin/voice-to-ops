@@ -1,124 +1,159 @@
-# Voice-to-Ops — AI Factory / native.builder hackathon prep
+<p align="center">
+  <img src="launch/assets/cover.png" alt="Voice-to-Ops — field reports that write themselves. A 42-second dictation waveform transcribes and structures into job #0417's report: 3 findings by severity (critical/major/minor), each with a verbatim quote as evidence, and an action item with a due window." width="100%" />
+</p>
 
-This repo is **pre-hackathon preparation**, not the hackathon entry. It exists to de-risk a
-one-week solo build (Aug 3–10, 2026) by settling, in advance, everything that is expensive to get
-wrong on the day: the data schema the model must emit, the prompt, the guardrails around a
-mid-size open model's output, the screens, the secrets topology, and the failure copy.
+# Voice-to-Ops
 
-## The event and the product
+**Field reports that write themselves.** A field-service technician dictates a site note instead of
+filling in a form; Speechmatics transcribes it, an open model on Featherless AI turns it into a
+validated structured report (findings by severity with verbatim evidence, action items, materials,
+an explicit "couldn't determine" list), and one click drafts a follow-up email.
 
-**AI Factory — Native.builder Hackathon** (lablab.ai × NativelyAI), online, Aug 3–10 2026. The
-actual submission must be built **primarily inside native.builder**, **during that window** —
-nothing built before Aug 3 is eligible as the entry.
+[![CI](https://github.com/SebAustin/voice-to-ops/actions/workflows/ci.yml/badge.svg)](https://github.com/SebAustin/voice-to-ops/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Live demo](https://img.shields.io/badge/demo-live-brightgreen)](https://voice-to-ops-prototype.vercel.app)
 
-**Voice-to-Ops**: a field-service technician dictates a site note instead of filling in a form.
-Speechmatics transcribes it; an open model on Featherless AI converts the transcript into a
-validated typed report (summary, findings with severity/category/evidence, action items with a
-due window, materials, an explicit "things we couldn't determine" list); a dashboard shows jobs
-and open actions; one click drafts a follow-up email. Demo persona: HVAC inspector.
+> **What this repo is.** This is the **pre-hackathon preparation repo** for the AI Factory —
+> Native.builder Hackathon (lablab.ai × NativelyAI, Aug 3–10 2026) — not the competition entry.
+> Eligibility requires the real submission to be built **from scratch inside native.builder, during
+> the Aug 3–10 window**; nothing built earlier can count. So this repo spends the time *before* the
+> window de-risking the parts that are expensive to get wrong on the clock: the report schema, the
+> prompt, the anti-hallucination guardrails (proven against deliberately mutated payloads, not just
+> "it passed once"), the screens, and the secrets topology. `prototype/` is a throwaway Next.js app
+> that rehearses that architecture for real, mock-first, fully tested. `hackathon/` is the resulting
+> build-week playbook. See `hackathon/BRIEF.md` §3 for the full eligibility framing.
 
-## Why a prototype that isn't the entry
+## Try it now
 
-Eligibility requires the real build to happen inside native.builder during the window, so anything
-built now can't be submitted. The prep strategy is to spend the time *before* the window on the
-parts that are hard to improvise under a clock and easy to get wrong quietly: does the schema
-survive a real 70B-class model's failure modes, does the guardrail chain actually catch bad output
-(proven with deliberately mutated payloads, not just "it passed once"), does the demo have a
-zero-network fallback if a provider key never arrives. `prototype/` is a throwaway Next.js app —
-disposable, never ported wholesale into native.builder — that answers those questions for real
-before build week starts. Its two Next.js route handlers are written to map 1:1 onto the two
-Supabase Edge Functions the real entry will use, so it is an honest rehearsal of the build-week
-architecture, not a toy. `hackathon/` is the resulting playbook: six planning docs a judge or a
-tired solo builder can read standalone, aimed at turning build week into execution rather than
-design.
+**Live rehearsal deploy:** **<https://voice-to-ops-prototype.vercel.app>** — a mock-mode deployment
+of `prototype/` (Vercel, zero provider keys, zero network calls). This is a rehearsal of the demo
+path, **not** the hackathon entry.
+
+1. **Load demo jobs** on the empty dashboard — seeds 4 fixture jobs.
+2. **Open `#0417`** ("Building B rooftop unit 3") — a critical-severity report with verbatim
+   evidence quotes, action items, and materials.
+3. Click **Draft Follow-up Email** — a deterministic template render, no LLM call, no network.
+
+Run it locally instead — one command, zero config, zero network calls:
+
+```bash
+git clone https://github.com/SebAustin/voice-to-ops.git
+cd voice-to-ops/prototype
+npm install
+npm run demo
+```
+
+Open <http://localhost:3000>. See [`prototype/README.md`](prototype/README.md) for the full script
+inventory and [`RUNBOOK.md`](RUNBOOK.md) for day-to-day operation.
+
+## Screenshots
+
+| Dashboard (demo jobs loaded) | Job report (severity + evidence) | Capture pipeline (mid-run) |
+|---|---|---|
+| [![Dashboard with 4 demo jobs loaded, showing job number, status, severity badge, and open action count per row](docs/images/dashboard-demo-jobs.png)](docs/images/dashboard-demo-jobs.png) | [![Job #0417 detail report: findings by severity with a verbatim evidence quote per finding, action items with due windows, and a materials table](docs/images/job-detail-report.png)](docs/images/job-detail-report.png) | [![Capture screen mid-pipeline: Upload done, Transcribing active, Structuring and Ready pending, with the demo-fixture picker above it](docs/images/capture-pipeline.png)](docs/images/capture-pipeline.png) |
+
+Captured live from the Vercel deployment above; regenerate with
+[`docs/images/capture-screenshots.js`](docs/images/capture-screenshots.js) (`node
+"docs/images/capture-screenshots.js"` from the repo root — reuses the Playwright install already in
+`prototype/node_modules`, same pattern as `launch/assets/render-cover.js`).
+
+## Architecture
+
+One job = one voice note in, one structured report + email draft out. Two sequential route-handler
+calls drive a four-step pipeline; the browser never sees a provider key. Full reasoning in
+[`ARCHITECTURE.md`](ARCHITECTURE.md).
+
+```mermaid
+flowchart LR
+  subgraph BROWSER["Browser — untrusted, no secrets ever"]
+    CAP["Capture screen"]
+    DASH["Dashboard"]
+    DET["Job Detail + Email draft"]
+  end
+
+  subgraph SERVER["Next.js Route Handlers — trusted, holds keys"]
+    RT["POST /api/transcribe"]
+    RS["POST /api/structure"]
+    G["Input/output guardrails +\nZod schema validation"]
+  end
+
+  subgraph EXT["External APIs — untrusted responses"]
+    SPX["Speechmatics"]
+    FTH["Featherless AI\n(open model)"]
+  end
+
+  CAP -->|"audio or fixture"| RT --> G --> SPX
+  RT -->|transcript| CAP -->|transcript| RS --> G --> FTH
+  G -->|"validated report, warnings, or typed error"| CAP
+  CAP -->|Save| DASH --> DET
+  DET -->|"pure fn, no network"| EMAIL["renderEmail(report)"]
+```
+
+The two route handlers are written to map 1:1 onto two Supabase Edge Functions — the build-week
+secrets/CORS design (`ARCHITECTURE.md` §9) — so this is an honest rehearsal of the real topology,
+not a toy.
 
 ## Directory map
 
 | Path | What it is |
 |---|---|
-| `PLAN.md` | The authoritative plan: architecture, milestones, ADR-0 (the structuring contract), the secrets ladder for build week, risks, and the round-by-round revision log. Start here for *why* things are the way they are. |
-| `REQUIREMENTS.md` | Functional/non-functional requirements, non-goals, constraints, and measurable success criteria for both deliverables. |
-| `ASSUMPTIONS.md` | Every assumption made without a live credential or a running build, each with its override condition (credential-scope preflight table, mock-mode attestation, plan-tier decision, etc.). |
-| `SECURITY.md` | STRIDE threat model, code/dependency review, findings with severity and remediation status, and the build-week security checklist. |
-| `DEPLOYMENT-CONTEXT.md` | What's actually verified about the two runtimes this product touches: the local prototype and native.builder (capabilities, secrets model, publishing, credits). |
-| `design/UX-SPEC.md` | Screens, states, wireframes, design tokens, accessibility — the visual/interaction contract. |
-| `design/AI-QUALITY.md` | The structuring contract itself: schema, prompt, guardrails, eval fixtures, acceptance gates. This is the single authoritative source for the report schema (`PLAN.md` ADR-0). |
-| `prototype/` | The throwaway Next.js blueprint — mock-first, fully tested (see its own `README.md` for how to run and verify it). |
-| `hackathon/` | The 6-file build-week prep package (`REQUIREMENTS.md` FR-11..FR-16): `BRIEF.md`, `NATIVE-BUILDER-PLAYBOOK.md`, `INTEGRATIONS.md`, `TIMELINE.md`, `DEMO-SCRIPT.md`, `SUBMISSION-CHECKLIST.md`. Planning docs only, no code. |
-| `launch/` | Draft, human-gated launch copy (`SOCIAL.md`, `SUBMISSION-COPY.md`) for *after* the real entry is submitted — not part of the prep deliverables, not posted or submitted by anything in this pipeline. |
-| `ACCEPTANCE.md` | The engagement's own acceptance record — success-criteria pass/fail table, quality evidence, and what's built vs. deferred vs. next, verified by execution rather than by reading. |
-| `ARCHITECTURE.md` | System design and data flow for the prototype (this file's companion). |
-| `RUNBOOK.md` | Operational how-to: run the demo, run the gate, run evals, flip to live mode, troubleshoot. |
+| `prototype/` | The throwaway Next.js blueprint — mock-first, fully tested. See its own [`README.md`](prototype/README.md). |
+| `hackathon/` | The 6-file build-week prep package: [`BRIEF.md`](hackathon/BRIEF.md), [`NATIVE-BUILDER-PLAYBOOK.md`](hackathon/NATIVE-BUILDER-PLAYBOOK.md), [`INTEGRATIONS.md`](hackathon/INTEGRATIONS.md), [`TIMELINE.md`](hackathon/TIMELINE.md), [`DEMO-SCRIPT.md`](hackathon/DEMO-SCRIPT.md), [`SUBMISSION-CHECKLIST.md`](hackathon/SUBMISSION-CHECKLIST.md). Planning docs only, no code. |
+| `launch/` | Draft, human-gated launch copy ([`SOCIAL.md`](launch/SOCIAL.md), [`SUBMISSION-COPY.md`](launch/SUBMISSION-COPY.md)) and submission assets (cover image, deck, rehearsal video) for *after* the real entry is submitted — not posted or submitted by anything in this pipeline. |
+| `design/` | [`UX-SPEC.md`](design/UX-SPEC.md) (screens, states, tokens) and [`AI-QUALITY.md`](design/AI-QUALITY.md) (the schema/prompt/guardrail contract — the single authoritative source for the report schema). |
+| `reviews/` | Independent review passes, e.g. [`2026-07-26-full-review.md`](reviews/2026-07-26-full-review.md) (23 findings, all fixed, with pinning tests). |
+| `docs/images/` | README screenshots and the script that regenerates them. |
 
-## How the pieces relate
+## Docs index
 
-```
-REQUIREMENTS / ASSUMPTIONS / SECURITY / DEPLOYMENT-CONTEXT   (constraints, facts, risk)
-                         │
-                         ▼
-      design/UX-SPEC.md + design/AI-QUALITY.md                (the contract: screens + schema/prompt/guardrails)
-                         │
-                         ▼
-         PLAN.md                                              (the decisions: ADR-0, architecture, milestones)
-                         │
-                         ▼
-         prototype/                                           (the blueprint: mock-first, tested, verified)
-                         │
-                         ▼
-         hackathon/                                            (the playbook: maps prototype capabilities → native.builder build steps)
-                         │
-                         ▼
-   native.builder entry, built Aug 3–10, 2026                  (the actual submission — not in this repo)
-```
+**Planning & contract:** [`PLAN.md`](PLAN.md) (architecture, milestones, ADR-0, revision log) ·
+[`REQUIREMENTS.md`](REQUIREMENTS.md) · [`ASSUMPTIONS.md`](ASSUMPTIONS.md) ·
+[`DEPLOYMENT-CONTEXT.md`](DEPLOYMENT-CONTEXT.md) · [`SECURITY.md`](SECURITY.md)
 
-`PLAN.md`'s "Precedence rule" governs the specs above it: where two companion docs disagree,
-`PLAN.md` records the decision and the losing option is edited out of the other doc in the same
-revision — so at any point in time, the specs agree with each other and with `PLAN.md`.
+**System & operations:** [`ARCHITECTURE.md`](ARCHITECTURE.md) · [`RUNBOOK.md`](RUNBOOK.md) ·
+[`prototype/README.md`](prototype/README.md)
 
-## Quickstart
+**Outcomes:** [`ACCEPTANCE.md`](ACCEPTANCE.md) (success-criteria pass/fail, quality evidence) ·
+[`POSTMORTEM.md`](POSTMORTEM.md) (blameless retrospective) ·
+[`SKILL-UPDATES.md`](SKILL-UPDATES.md) (gated process-improvement proposals — none applied) ·
+[`reviews/2026-07-26-full-review.md`](reviews/2026-07-26-full-review.md)
 
-```bash
-cd prototype
-npm install
-npm run demo
-```
+**Build week:** [`hackathon/BRIEF.md`](hackathon/BRIEF.md) (start here) ·
+[`hackathon/TIMELINE.md`](hackathon/TIMELINE.md) · [`hackathon/NATIVE-BUILDER-PLAYBOOK.md`](hackathon/NATIVE-BUILDER-PLAYBOOK.md) ·
+[`hackathon/INTEGRATIONS.md`](hackathon/INTEGRATIONS.md) · [`hackathon/DEMO-SCRIPT.md`](hackathon/DEMO-SCRIPT.md) ·
+[`hackathon/SUBMISSION-CHECKLIST.md`](hackathon/SUBMISSION-CHECKLIST.md)
 
-Open <http://localhost:3000>. No `.env.local`, no API key, no network call — mock mode is the
-default. In the running app: **+ New Job** → pick a fixture → **Save** to see the full
-transcribe → structure → report → email loop. See `prototype/README.md` for the full script
-inventory (`lint`, `typecheck`, `test`, `test:coverage`, `test:e2e`, `eval`, `scan:secrets`,
-`check`) and `RUNBOOK.md` for day-to-day operation.
+**Launch (draft, human-gated):** [`launch/SUBMISSION-COPY.md`](launch/SUBMISSION-COPY.md) ·
+[`launch/SOCIAL.md`](launch/SOCIAL.md)
+
+## Quality evidence
+
+As of 2026-08-03: 307 unit/component tests (Vitest, 31 files) and 12 Playwright E2E specs — verified
+passing both locally and, independently, against the live Vercel deployment via
+`prototype/playwright.prod.config.ts`. Coverage over the NFR-5-named globs
+(`src/lib/**`, `src/features/jobs/**`, `src/features/report/**`): 93% statements / 84% branches /
+90% functions / 95% lines, above the enforced 80% threshold. `npm run eval` — all Gate A (blocking)
+and Gate B (target) checks pass in mock mode, with the grader itself validated against 8 deliberately
+mutated payloads. An independent solution-verifier's final acceptance verdict: **SOLID (98/100)** —
+see [`ACCEPTANCE.md`](ACCEPTANCE.md). A full-app review round found 23 issues (6 HIGH, 14 MEDIUM,
+3 LOW); all fixed with pinning tests — see [`reviews/2026-07-26-full-review.md`](reviews/2026-07-26-full-review.md).
+Security: 0 Critical / 0 open High findings — see [`SECURITY.md`](SECURITY.md). Counts drift as the
+repo grows (see [`POSTMORTEM.md`](POSTMORTEM.md) §5.1 on doc-drift) — the CI badge above reflects the
+live, current state rather than a number frozen in this file.
 
 ## Build-week entry point
 
-Day 1 of the actual build starts at `hackathon/TIMELINE.md` → **Day 1 — Aug 3**, which opens with
-the 90-minute Day-1 verification pass (`PLAN.md` §5.3, V1–V6) before any native.builder prompting
-begins.
+Day 1 of the actual build starts at [`hackathon/TIMELINE.md`](hackathon/TIMELINE.md) → **Day 1 —
+Aug 3**, which opens with the 90-minute Day-1 verification pass (`PLAN.md` §5.3, V1–V6) before any
+native.builder prompting begins.
 
-## Status
+## Prerequisites
 
-**Done, verified, as of this writing:**
+- Node.js ≥ 20.9 (tested on Node 26.5.0)
+- npm (this repo uses npm, not pnpm/yarn) — `package-lock.json` is committed
+- The repo path may contain a space (`AI Factory`) — quote it in any shell command run outside npm
+  scripts
 
-- Prototype milestones M0–M5 (scaffold, mock pipeline, full screen set, eval harness, live
-  adapters code-complete) — see `prototype/README.md` for the milestone-by-milestone breakdown.
-- 307 unit/component tests (Vitest, 31 files) and 12 Playwright E2E specs, all passing.
-- Coverage over the NFR-5-named globs (`src/lib/**`, `src/features/jobs/**`,
-  `src/features/report/**`): 93% statements / 84% branches / 90% functions / 95% lines — above the
-  enforced 80% threshold.
-- `npm run eval` — all Gate A (blocking) and Gate B (target) checks pass in mock mode, with the
-  grader itself validated against 8 deliberately mutated payloads (not just `produced === gold`).
-- `hackathon/`'s 6 planning docs, cross-referenced against `PLAN.md`/`REQUIREMENTS.md`, security
-  findings remediated (`SECURITY.md`), zero committed secrets (`npm run scan:secrets` clean).
+---
 
-**Deferred to build week (by design, not oversight):**
-
-- Any live call to Speechmatics or Featherless — no API keys exist pre-window; both live adapters
-  are code-complete but exercised only against a mocked `fetch` (`PLAN.md` M5).
-- Recording and transcribing the four audio fixtures (`ASSUMPTIONS.md` A-13) — requires the user's
-  own voice and a Speechmatics key, both unavailable pre-window.
-- The native.builder capability unknowns (audio recording, CORS, Supabase Edge Function reachability,
-  publish scope) — `PLAN.md` §5.3's V1–V6 checks, timeboxed to Aug 3 morning.
-- The LLM email-polish pass — explicitly out of scope for the prototype (`REQUIREMENTS.md` FR-7);
-  a build-week experiment only, with no route, no flag, and no baseline in the prototype.
-- A 40-sample latency run (for a defensible p95) — the prep-phase suite is n=12 (4 fixtures × 3
-  runs), enough for p50 and observed max, not p95.
+Licensed under the [MIT License](LICENSE) © 2026 Sebastien Henry.
