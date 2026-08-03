@@ -7,8 +7,26 @@ import { EmailDraftPanel } from "@/features/email/EmailDraftPanel";
 import "@/features/dashboard/dashboard.css";
 import { ReportView } from "@/features/report/ReportView";
 import { toggleActionItemDone } from "@/features/jobs/jobStore";
-import { useJobs } from "@/features/jobs/useJobs";
+import { useJobs, useJobsHydrated } from "@/features/jobs/useJobs";
+import type { Job } from "@/features/jobs/types";
 import { renderEmail } from "@/lib/report/emailTemplate";
+
+export type JobDetailViewState = "loading" | "not-found" | "ready";
+
+/**
+ * RL-1 — the job store is client-only and hydrates from `localStorage` in
+ * an effect (`useJobs.ts`), so the very first render always sees an empty
+ * store, before `hydrateFromStorage` has had a chance to run. Without a
+ * distinct "loading" state, that first render collapsed straight to "not
+ * found" for a job that genuinely exists — a real flash of a false message
+ * on every direct link or refresh. Exported as a pure function so this
+ * three-way branch is unit-testable without fighting React's effect timing
+ * in a DOM test.
+ */
+export function jobDetailViewState(hydrated: boolean, job: Job | undefined): JobDetailViewState {
+  if (!hydrated) return "loading";
+  return job ? "ready" : "not-found";
+}
 
 /**
  * Job Detail / Report screen (UX-SPEC §3 Screen 3/3b). Focus moves to the
@@ -18,6 +36,7 @@ import { renderEmail } from "@/lib/report/emailTemplate";
  */
 export function JobDetailScreen({ jobId }: { jobId: string }) {
   const jobs = useJobs();
+  const hydrated = useJobsHydrated();
   const job = jobs.find((j) => j.id === jobId);
   const [emailOpen, setEmailOpen] = useState(false);
   const [savedToastVisible, setSavedToastVisible] = useState(true);
@@ -34,6 +53,19 @@ export function JobDetailScreen({ jobId }: { jobId: string }) {
     return () => clearTimeout(timer);
   }, [savedToastVisible]);
 
+  const viewState = jobDetailViewState(hydrated, job);
+
+  if (viewState === "loading") {
+    return (
+      <main className="dashboard-main">
+        <p aria-live="polite">Loading…</p>
+      </main>
+    );
+  }
+
+  // Reaching here means `viewState` is "ready" — `jobDetailViewState` only
+  // returns that when `job` is defined — but `!job` (not `viewState`) is
+  // what TypeScript can actually narrow on for every access below.
   if (!job) {
     return (
       <main className="dashboard-main">
@@ -82,6 +114,10 @@ export function JobDetailScreen({ jobId }: { jobId: string }) {
           warnings={job.warnings}
           doneActionItemIds={job.doneActionItemIds}
           onToggleActionItem={(actionItemId) => toggleActionItemDone(job.id, actionItemId)}
+          // XH-1 — this component's own <h1> is the only heading above
+          // ReportView's sections; without this they render as <h3>,
+          // skipping straight past <h2> and breaking the heading outline.
+          headingLevel={2}
         />
       </main>
       {emailOpen && <EmailDraftPanel draft={emailDraft} onClose={handleCloseEmail} />}

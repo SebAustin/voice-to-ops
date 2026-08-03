@@ -14,6 +14,20 @@ describe("mockStructurer — byte-identical to gold (design/AI-QUALITY.md §4.5,
     }
   });
 
+  it.each(FIXTURES)(
+    "RM-8 — $id genuinely runs applyPostValidationChecks (new object identity), not a bypass that only happens to match gold",
+    async (fixture) => {
+      const result = await mockStructurer.structure({ transcript: fixture.transcript, fixtureId: fixture.id });
+      expect(result.ok).toBe(true);
+      // O-9/O-10 (correctDueWindows/redactPII) always construct a fresh
+      // object via spread, even when nothing needed correcting — reference
+      // inequality here is the signal that the real pipeline ran (content
+      // still matches gold exactly, asserted above), not that this path
+      // still quietly short-circuits around it.
+      if (result.ok) expect(result.value.report).not.toBe(fixture.gold);
+    },
+  );
+
   it("returns a fixed no-match report for an unrecognized fixture id", async () => {
     const result = await mockStructurer.structure({ transcript: "some transcript text here", fixtureId: "not-a-real-fixture" });
     expect(result.ok).toBe(true);

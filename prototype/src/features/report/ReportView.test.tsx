@@ -116,6 +116,35 @@ describe("ReportView", () => {
     expect(screen.queryByText("Some findings could not be matched to the transcript.")).not.toBeInTheDocument();
   });
 
+  it("XH-1 — section headings render as <h3> by default, and as <h2> when headingLevel={2}", () => {
+    const fixture = getFixtureById("hvac-001-rtu-critical")!;
+    const { unmount } = render(
+      <ReportView
+        report={fixture.gold}
+        transcript={fixture.transcript}
+        doneActionItemIds={[]}
+        onToggleActionItem={() => {}}
+      />,
+    );
+    expect(screen.getByRole("heading", { level: 3, name: "Summary" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 2, name: "Summary" })).not.toBeInTheDocument();
+    unmount();
+
+    render(
+      <ReportView
+        report={fixture.gold}
+        transcript={fixture.transcript}
+        doneActionItemIds={[]}
+        onToggleActionItem={() => {}}
+        headingLevel={2}
+      />,
+    );
+    expect(screen.getByRole("heading", { level: 2, name: "Summary" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 3, name: "Summary" })).not.toBeInTheDocument();
+    // UnclearPanel's own heading follows the same prop.
+    expect(screen.getByRole("heading", { level: 2, name: /Not determined on this visit/ })).toBeInTheDocument();
+  });
+
   it("action items header reflects done count", () => {
     const fixture = getFixtureById("hvac-001-rtu-critical")!;
     render(

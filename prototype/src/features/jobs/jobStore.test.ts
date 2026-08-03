@@ -5,6 +5,7 @@ import {
   loadDemoJobs,
   resetDemoData,
   saveJob,
+  subscribe,
   toggleActionItemDone,
 } from "@/features/jobs/jobStore";
 import { totalOpenActionCount } from "@/features/jobs/openActions";
@@ -117,5 +118,81 @@ describe("jobStore — hydrateFromStorage never crashes on garbage (SECURITY.md 
     expect(() => hydrateFromStorage()).not.toThrow();
     expect(getJobsSnapshot()).toEqual([]);
     expect(warnSpy).toHaveBeenCalled();
+  });
+});
+
+describe("jobStore — RM-1: a persist() failure never aborts the mutation or loses in-memory state", () => {
+  beforeEach(() => {
+    resetDemoData();
+    window.localStorage.clear();
+  });
+
+  it("saveJob still updates in-memory state and notifies subscribers even when localStorage.setItem throws", () => {
+    const setItemSpy = vi.spyOn(window.localStorage, "setItem").mockImplementation(() => {
+      throw new DOMException("QuotaExceededError");
+    });
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const job: Job = {
+      id: "job-quota-test",
+      jobNumber: "#0001",
+      title: "Test job",
+      context: "Captured just now",
+      visitDate: "Jan 1, 2026",
+      transcript: "a".repeat(60),
+      report: { reportVersion: "1.0", summary: "s".repeat(20), findings: [], actionItems: [], materials: [], unclear: [] },
+      warnings: [],
+      doneActionItemIds: [],
+      createdAt: new Date().toISOString(),
+    };
+
+    let notifyCount = 0;
+    const unsubscribe = subscribe(() => {
+      notifyCount += 1;
+    });
+
+    expect(() => saveJob(job)).not.toThrow();
+
+    // notify() still fired (subscribers see the update) even though persist() threw.
+    expect(notifyCount).toBe(1);
+    expect(getJobsSnapshot()).toHaveLength(1);
+    expect(getJobsSnapshot()[0].id).toBe("job-quota-test");
+    expect(warnSpy).toHaveBeenCalled();
+
+    unsubscribe();
+    setItemSpy.mockRestore();
+    warnSpy.mockRestore();
+  });
+});
+
+describe("jobStore — RM-2: a cross-tab 'storage' event re-hydrates this tab", () => {
+  beforeEach(() => {
+    resetDemoData();
+    window.localStorage.clear();
+  });
+
+  it("re-hydrates from the new localStorage value when a 'storage' event fires for the jobs key", () => {
+    loadDemoJobs();
+    const singleJob = getJobsSnapshot()[0];
+
+    // Simulate another tab overwriting the mirror, then firing the
+    // 'storage' event this tab would receive (same-window writes never
+    // dispatch 'storage' per spec, so this must be dispatched manually).
+    window.localStorage.setItem(JOB_STORE_STORAGE_KEY, JSON.stringify([singleJob]));
+    window.dispatchEvent(
+      new StorageEvent("storage", { key: JOB_STORE_STORAGE_KEY, newValue: JSON.stringify([singleJob]) }),
+    );
+
+    expect(getJobsSnapshot()).toHaveLength(1);
+    expect(getJobsSnapshot()[0].id).toBe(singleJob.id);
+  });
+
+  it("ignores a 'storage' event for an unrelated key", () => {
+    loadDemoJobs();
+    const before = getJobsSnapshot();
+
+    window.dispatchEvent(new StorageEvent("storage", { key: "some-other-app-key", newValue: "{}" }));
+
+    expect(getJobsSnapshot()).toEqual(before);
   });
 });

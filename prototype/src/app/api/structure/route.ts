@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { EnvConfigError } from "@/lib/config/env";
 import { logEvent } from "@/lib/log";
 import { applyInputGuardrails, MAX_TRANSCRIPT_CHARS } from "@/lib/report/guardrailsInput";
 import { getStructurer } from "@/lib/providers/factory";
@@ -51,11 +52,20 @@ export async function POST(request: Request): Promise<Response> {
     }
     return Response.json({ ok: true, value: result.value });
   } catch (err) {
-    // SECURITY.md M-3/M-4 — an adapter throwing instead of returning a
-    // Result must never become a raw framework 500 with a stack trace, and
-    // the detail is logged server-side only, never relayed to the client.
+    // RM-9 — a config error (e.g. LIVE mode with no key) is a setup
+    // problem, not a transient outage; the client renders distinct copy
+    // for it (`config_error`) instead of the generic "temporarily
+    // unavailable" message. SECURITY.md M-3/M-4 — either way this must
+    // never become a raw framework 500 with a stack trace, and the detail
+    // is logged server-side only, never relayed to the client.
     const detail = err instanceof Error ? err.message : "Unexpected structuring error.";
     logEvent("pipeline.structure.err", { detail });
+    if (err instanceof EnvConfigError) {
+      return Response.json(
+        { ok: false, error: { code: "config_error", message: "The server is misconfigured. Contact the app operator." } },
+        { status: 500 },
+      );
+    }
     return Response.json(
       {
         ok: false,

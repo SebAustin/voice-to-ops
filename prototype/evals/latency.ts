@@ -38,8 +38,14 @@ function percentile(sorted: number[], p: number): number {
   return sorted[Math.min(Math.max(index, 0), sorted.length - 1)];
 }
 
+/**
+ * RM-14 — a non-finite `ms` (`NaN`/`undefined`/`Infinity` from a corrupt or
+ * partially-written results record) previously propagated straight into
+ * the sort and the percentile/max computations, silently corrupting the
+ * reported statistics. Filtered out here rather than at every call site.
+ */
 export function computeLatencyReport(samples: LatencySample[]): LatencyReport {
-  const values = [...samples.map((s) => s.ms)].sort((a, b) => a - b);
+  const values = [...samples.map((s) => s.ms)].filter((ms) => Number.isFinite(ms)).sort((a, b) => a - b);
   const n = values.length;
 
   const p50Suppressed = n < MIN_N_FOR_P50;
@@ -77,8 +83,14 @@ export function readAllLatencySamples(resultsDir: string = join(__dirname, "resu
     try {
       const parsed = JSON.parse(readFileSync(join(resultsDir, file), "utf8")) as ResultsFile;
       return (parsed.runs ?? []).map((r) => ({ fixtureId: r.fixtureId, ms: r.ms }));
-    } catch {
-      return []; // a non-results JSON file (or a corrupt one) in the directory is skipped, not fatal
+    } catch (err) {
+      // RM-14 — a non-results JSON file (or a corrupt one) in the directory
+      // is skipped, not fatal, but silently skipping it previously gave no
+      // signal that a results file was ever unusable. `warn` here, unlike
+      // `computeLatencyReport`'s finite-filter above, catches parse/read
+      // failures rather than merely-corrupt-but-parseable `ms` values.
+      console.warn(`[latency] Skipping unusable results file "${file}": ${err instanceof Error ? err.message : String(err)}`);
+      return [];
     }
   });
 }

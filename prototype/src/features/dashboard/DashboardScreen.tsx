@@ -19,8 +19,24 @@ export function DashboardScreen() {
   const jobs = useJobs();
 
   const handleStartFirstJob = () => router.push("/jobs/new");
-  const handleLoadDemoJobs = () => loadDemoJobs();
-  const handleReset = () => resetDemoData();
+
+  /**
+   * RM-3 — both actions replace the entire job list; "Load demo jobs" is
+   * only reachable today when the dashboard is already empty (nothing to
+   * lose), but "Reset demo data" is only shown once `jobs.length > 0` and
+   * previously fired with no confirmation at all, silently destroying any
+   * user-captured jobs alongside the seeded demo ones. `window.confirm` is
+   * an acceptable, zero-dependency guard for a demo tool (per review
+   * guidance) — it is skipped entirely when there is nothing to lose.
+   */
+  const handleLoadDemoJobs = () => {
+    if (jobs.length > 0 && !window.confirm("Loading demo jobs will replace your current jobs. Continue?")) return;
+    loadDemoJobs();
+  };
+  const handleReset = () => {
+    if (jobs.length > 0 && !window.confirm("Reset demo data? This will remove all current jobs.")) return;
+    resetDemoData();
+  };
 
   return (
     <>

@@ -26,7 +26,8 @@ export type PipelineErrorCode =
   | "server_budget_exceeded"
   | "transcription_failed"
   | "transcription_timeout"
-  | "structuring_failed";
+  | "structuring_failed"
+  | "config_error";
 
 /**
  * A pipeline-level failure. `stage` names the guardrail id (e.g. `"O-3"`)
@@ -71,8 +72,16 @@ export interface TranscribeOutput {
   ms: number;
 }
 
+export interface TranscribeOptions {
+  /** RM-11 — when the client aborts (e.g. tab closed mid-transcription),
+   * the live adapter uses this to best-effort cancel an in-flight
+   * Speechmatics job rather than billing it to completion for nothing.
+   * Ignored by the mock adapter. */
+  signal?: AbortSignal;
+}
+
 export interface Transcriber {
-  transcribe(input: TranscribeInput): Promise<Result<TranscribeOutput>>;
+  transcribe(input: TranscribeInput, options?: TranscribeOptions): Promise<Result<TranscribeOutput>>;
 }
 
 export interface StructureInput {

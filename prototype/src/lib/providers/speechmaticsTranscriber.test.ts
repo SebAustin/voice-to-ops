@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { clampedBackoffMs } from "@/lib/providers/speechmaticsTranscriber";
 
 function jsonResponse(body: unknown, ok = true, status = 200): Response {
   return {
@@ -133,6 +134,86 @@ describe("speechmaticsTranscriber", () => {
     const { speechmaticsTranscriber } = await import("@/lib/providers/speechmaticsTranscriber");
     const result = await speechmaticsTranscriber.transcribe({ kind: "fixture", fixtureId: "hvac-001-rtu-critical" });
     expect(result.ok).toBe(false);
+  });
+
+  it("RH-3 — submit does not retry a 429/5xx (non-idempotent; a retry could double-bill the same audio)", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({}, false, 503));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { speechmaticsTranscriber } = await import("@/lib/providers/speechmaticsTranscriber");
+    await speechmaticsTranscriber.transcribe({
+      kind: "audio",
+      bytes: new Uint8Array([1, 2, 3]),
+      mimeType: "audio/wav",
+      filename: "clip.wav",
+    });
+
+    // A single fetch call — httpClient's automatic 429/5xx retry never fires for this submit.
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("RM-10 — a malformed submit response (missing id) is a Result failure, not an uncaught TypeError", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ notAnId: true }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { speechmaticsTranscriber } = await import("@/lib/providers/speechmaticsTranscriber");
+    const result = await speechmaticsTranscriber.transcribe({
+      kind: "audio",
+      bytes: new Uint8Array([1, 2, 3]),
+      mimeType: "audio/wav",
+      filename: "clip.wav",
+    });
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe("transcription_failed");
+      expect(result.error.message).toBe("The transcription service is temporarily unavailable. Please try again.");
+    }
+  });
+
+  it("RM-11 — an aborted client request cancels the in-flight Speechmatics job (DELETE /jobs/{id})", async () => {
+    const fetchMock = vi.fn(async (url: unknown, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      if (method === "POST") return jsonResponse({ id: "job-abort" });
+      if (method === "DELETE") return jsonResponse({}, true, 200);
+      if (String(url).endsWith("/transcript?format=txt")) return jsonResponse("transcript text");
+      return jsonResponse({ job: { id: "job-abort", status: "done" } });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    // Already-aborted before the call: `wireCancelOnAbort`'s "already
+    // aborted" branch fires synchronously once `runJob` starts (right after
+    // submission succeeds), which is enough to exercise the wiring without
+    // needing to race real async timing.
+    const controller = new AbortController();
+    controller.abort();
+
+    const { speechmaticsTranscriber } = await import("@/lib/providers/speechmaticsTranscriber");
+    await speechmaticsTranscriber.transcribe(
+      { kind: "audio", bytes: new Uint8Array([1, 2, 3]), mimeType: "audio/wav", filename: "clip.wav" },
+      { signal: controller.signal },
+    );
+
+    const deleteCall = fetchMock.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method === "DELETE");
+    expect(deleteCall).toBeDefined();
+    expect(String(deleteCall?.[0])).toContain("job-abort");
+  });
+});
+
+describe("clampedBackoffMs (RM-11 — poll-loop deadline math)", () => {
+  it("returns the raw backoff step when comfortably inside the remaining budget", () => {
+    expect(clampedBackoffMs(8_000, 50_000)).toBe(8_000);
+  });
+
+  it("clamps to the remaining budget when the next backoff step would overrun the deadline", () => {
+    // Old behaviour: the loop would still wait the full 8s backoff step even
+    // with only 3s of budget left, overrunning the ceiling before the next
+    // top-of-loop check caught it.
+    expect(clampedBackoffMs(8_000, 3_000)).toBe(3_000);
+  });
+
+  it("never returns a negative wait", () => {
+    expect(clampedBackoffMs(8_000, 0)).toBe(0);
   });
 });
 

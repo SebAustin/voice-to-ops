@@ -19,11 +19,20 @@ const FOCUSABLE_SELECTOR = "input, textarea, button, [tabindex]:not([tabindex='-
  * button that opened the panel (it holds that ref, this component does
  * not).
  */
+/** RM-4 — `copied` was a single boolean set unconditionally to `true`
+ * regardless of whether `navigator.clipboard.writeText` actually succeeded
+ * (it can reject, or be entirely absent in an insecure context), so a
+ * failed copy still showed "Copied to clipboard." — a toast that lies. A
+ * three-state value lets success and failure render distinct, honest
+ * copy, and "idle" is also what auto-dismiss (below) returns to. */
+type CopyState = "idle" | "copied" | "failed";
+const COPY_TOAST_AUTO_DISMISS_MS = 4_000;
+
 export function EmailDraftPanel({ draft, onClose }: EmailDraftPanelProps) {
   const [to, setTo] = useState("site.contact@example.invalid");
   const [subject, setSubject] = useState(draft.subject);
   const [body, setBody] = useState(draft.body);
-  const [copied, setCopied] = useState(false);
+  const [copyState, setCopyState] = useState<CopyState>("idle");
 
   const panelRef = useRef<HTMLDivElement>(null);
   const firstFieldRef = useRef<HTMLInputElement>(null);
@@ -31,6 +40,18 @@ export function EmailDraftPanel({ draft, onClose }: EmailDraftPanelProps) {
   useEffect(() => {
     firstFieldRef.current?.focus();
   }, []);
+
+  /** RM-4 — the toast never reset on its own before this; it stayed
+   * "Copied to clipboard." forever after the first successful copy, which
+   * would also mask a *later* failed copy attempt if the state were ever
+   * reused naively. Auto-dismiss both matches the "Job saved." toast
+   * pattern elsewhere (`JobDetailScreen.tsx`) and guarantees a fresh
+   * attempt always starts from a clean, honest state. */
+  useEffect(() => {
+    if (copyState === "idle") return;
+    const timer = setTimeout(() => setCopyState("idle"), COPY_TOAST_AUTO_DISMISS_MS);
+    return () => clearTimeout(timer);
+  }, [copyState]);
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -61,12 +82,17 @@ export function EmailDraftPanel({ draft, onClose }: EmailDraftPanelProps) {
   async function handleCopy() {
     const text = `Subject: ${subject}\n\n${body}`;
     try {
+      // `navigator.clipboard` can be entirely undefined in an insecure
+      // context — calling `.writeText` on it throws synchronously, still
+      // caught here (RM-4: previously reported as success either way).
       await navigator.clipboard.writeText(text);
+      setCopyState("copied");
     } catch {
-      // Clipboard API can be unavailable (older browser, permissions) — the
-      // fields remain editable/selectable as a manual fallback.
+      // Clipboard API can be unavailable (older browser, permissions,
+      // insecure context) — the fields remain editable/selectable as a
+      // manual fallback, and the toast now says so instead of lying.
+      setCopyState("failed");
     }
-    setCopied(true);
   }
 
   return (
@@ -76,6 +102,11 @@ export function EmailDraftPanel({ draft, onClose }: EmailDraftPanelProps) {
         aria-label="Close follow-up email panel"
         className="email-panel-backdrop"
         onClick={onClose}
+        // XL-1 — Esc and the in-panel ✕ button both already close the
+        // panel; this backdrop button is a redundant click-outside
+        // affordance, not a keyboard-reachable control, so excluding it
+        // from the tab order is intentional rather than an oversight.
+        tabIndex={-1}
       />
       <div ref={panelRef} className="email-panel" role="dialog" aria-modal="true" aria-labelledby="email-panel-title">
         <div className="email-panel__header">
@@ -106,9 +137,14 @@ export function EmailDraftPanel({ draft, onClose }: EmailDraftPanelProps) {
           Copy to clipboard
         </Button>
 
-        {copied && (
+        {copyState === "copied" && (
           <p className="email-panel__toast" role="status" aria-live="polite">
             Copied to clipboard.
+          </p>
+        )}
+        {copyState === "failed" && (
+          <p className="email-panel__toast email-panel__toast--error" role="alert">
+            Couldn&apos;t copy automatically — select the text above and copy manually.
           </p>
         )}
       </div>

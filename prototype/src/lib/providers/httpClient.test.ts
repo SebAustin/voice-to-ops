@@ -28,6 +28,18 @@ describe("I-7 — the single per-session model-call counter", () => {
     reserveModelCall(1);
     expect(() => reserveModelCall(1)).toThrow(SessionCallBudgetExceededError);
   });
+
+  it("RH-4 — logs a distinct budget.exhausted event when a reservation is refused", () => {
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    reserveModelCall(1);
+    logSpy.mockClear();
+
+    expect(() => reserveModelCall(1)).toThrow(SessionCallBudgetExceededError);
+
+    const loggedEvents = logSpy.mock.calls.map((args) => JSON.parse(args[0] as string).event);
+    expect(loggedEvents).toContain("budget.exhausted");
+    logSpy.mockRestore();
+  });
 });
 
 describe("redactHeaders", () => {
@@ -110,5 +122,24 @@ describe("httpRequest — timeout and retry mechanics", () => {
 
     expect(response.status).toBe(503);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("RH-3 — clamps an oversized Retry-After (3600s) to MAX_RETRY_DELAY_MS instead of sleeping an hour", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse(429, { "retry-after": "3600" }))
+      .mockResolvedValueOnce(jsonResponse(200));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const pending = httpRequest({ url: "https://example.test/huge-retry-after", method: "GET" });
+
+    // A clamped wait (<= 10s) resolves; an unclamped one would still be
+    // pending after only 10s of a real 3600s (1hr) wait.
+    await vi.advanceTimersByTimeAsync(10_000);
+    const response = await pending;
+
+    expect(response.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

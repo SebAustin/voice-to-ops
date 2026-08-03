@@ -19,6 +19,7 @@ export type LogEvent =
   | "pii.redacted"
   | "duewindow.corrected"
   | "budget.remaining"
+  | "budget.exhausted"
   | "speechmatics.job.submitted"
   | "speechmatics.job.polled"
   | "speechmatics.job.abandoned";

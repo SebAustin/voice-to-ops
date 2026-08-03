@@ -55,6 +55,18 @@ export const mockStructurer: Structurer = {
 
     console.log(`[MOCK] Featherless call skipped — returning gold report for "${fixture.id}"`);
     logEvent("pipeline.structure.ok", { mode: "mock", ms: Date.now() - start });
-    return { ok: true, value: { report: fixture.gold, calls: 1, warnings: [], ms: Date.now() - start } };
+    // RM-8 — previously returned `fixture.gold` completely bypassing
+    // `applyPostValidationChecks` (O-9/O-10/O-7/O-8), unlike every other
+    // structurer path (live, and the malformed-demo path above). That meant
+    // a live-transcribe + mock-structure combination could show gold
+    // findings as ungrounded against the *real* transcript with zero
+    // warnings — a false "everything's fine" signal. Gold fixtures are
+    // hand-authored to be fully grounded in their own transcript
+    // (`fixtures.test.ts`), so running the real checks here is expected to
+    // be a no-op for the standard demo path and only starts emitting
+    // warnings if that grounding assumption is ever violated — which is
+    // exactly the real signal this fix is meant to surface.
+    const { report, warnings } = applyPostValidationChecks(fixture.gold, input.transcript);
+    return { ok: true, value: { report, calls: 1, warnings, ms: Date.now() - start } };
   },
 };

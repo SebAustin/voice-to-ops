@@ -1,6 +1,13 @@
 import { z } from "zod";
+import { EnvConfigError } from "@/lib/config/env";
 import { logEvent } from "@/lib/log";
 import { getTranscriber } from "@/lib/providers/factory";
+import {
+  isUnsupportedUploadType,
+  MAX_UPLOAD_BYTES,
+  uploadSizeLimitMessage,
+  unsupportedUploadTypeMessage,
+} from "@/lib/uploadLimits";
 
 /**
  * `POST /api/transcribe` (PLAN.md §4.1/§4.2). Audio bytes travel as a
@@ -9,12 +16,10 @@ import { getTranscriber } from "@/lib/providers/factory";
  * before reaching the transcriber, matching the `TranscribeInput` contract
  * in `src/lib/providers/types.ts` (`{ kind: "audio"; bytes: Uint8Array; ... }`).
  *
- * Upload boundary (PLAN.md §10): capped at 25 MB, MIME allowlisted. In mock
- * mode the bytes are never decoded as audio — see `mockTranscriber.ts`.
+ * Upload boundary (PLAN.md §10): capped at 25 MB, MIME allowlisted, shared
+ * with the client via `@/lib/uploadLimits` (RH-5). In mock mode the bytes
+ * are never decoded as audio — see `mockTranscriber.ts`.
  */
-const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
-const ALLOWED_MIME_TYPES = new Set(["audio/mpeg", "audio/wav", "audio/x-wav", "audio/mp4", "audio/m4a", "audio/x-m4a"]);
-const ALLOWED_EXTENSIONS = new Set(["mp3", "wav", "mp4", "m4a"]);
 /** SECURITY.md M-2 — base64 expands ~4/3 over the raw byte count; 1.37 leaves
  * slack for padding so this pre-decode check never rejects a legitimately
  * under-cap upload while still bounding the decode itself. */
@@ -31,10 +36,6 @@ const bodySchema = z.discriminatedUnion("kind", [
   }),
   z.object({ kind: z.literal("resume"), jobId: z.string().min(1) }),
 ]);
-
-function extensionOf(filename: string): string {
-  return filename.split(".").pop()?.toLowerCase() ?? "";
-}
 
 export async function POST(request: Request): Promise<Response> {
   let json: unknown;
@@ -58,9 +59,9 @@ export async function POST(request: Request): Promise<Response> {
   try {
     if (parsed.data.kind === "audio") {
       const { filename, mimeType, audioBase64 } = parsed.data;
-      if (!ALLOWED_MIME_TYPES.has(mimeType) || !ALLOWED_EXTENSIONS.has(extensionOf(filename))) {
+      if (isUnsupportedUploadType(filename, mimeType)) {
         return Response.json(
-          { ok: false, error: { code: "invalid_request", message: "Unsupported audio type. Allowed: .mp3 .wav .mp4 .m4a." } },
+          { ok: false, error: { code: "invalid_request", message: unsupportedUploadTypeMessage() } },
           { status: 400 },
         );
       }
@@ -69,7 +70,7 @@ export async function POST(request: Request): Promise<Response> {
       // base64 decode, on the encoded string length alone.
       if (audioBase64.length > MAX_UPLOAD_BASE64_CHARS) {
         return Response.json(
-          { ok: false, error: { code: "invalid_request", message: `File exceeds the ${MAX_UPLOAD_BYTES / (1024 * 1024)} MB upload limit.` } },
+          { ok: false, error: { code: "invalid_request", message: uploadSizeLimitMessage() } },
           { status: 400 },
         );
       }
@@ -78,31 +79,45 @@ export async function POST(request: Request): Promise<Response> {
       if (bytes.byteLength > MAX_UPLOAD_BYTES) {
         // Exact bound, kept as a defensive second check after decode.
         return Response.json(
-          { ok: false, error: { code: "invalid_request", message: `File exceeds the ${MAX_UPLOAD_BYTES / (1024 * 1024)} MB upload limit.` } },
+          { ok: false, error: { code: "invalid_request", message: uploadSizeLimitMessage() } },
           { status: 400 },
         );
       }
 
       const transcriber = getTranscriber();
-      const result = await transcriber.transcribe({ kind: "audio", bytes: new Uint8Array(bytes), mimeType, filename });
+      // RM-11 — thread the client's abort signal through so a live-mode
+      // adapter can best-effort cancel an abandoned Speechmatics job rather
+      // than billing it to completion for nothing.
+      const result = await transcriber.transcribe(
+        { kind: "audio", bytes: new Uint8Array(bytes), mimeType, filename },
+        { signal: request.signal },
+      );
       if (!result.ok) return Response.json({ ok: false, error: result.error }, { status: 422 });
       return Response.json({ ok: true, value: result.value });
     }
 
     const transcriber = getTranscriber();
-    const result = await transcriber.transcribe(parsed.data);
+    const result = await transcriber.transcribe(parsed.data, { signal: request.signal });
 
     if (!result.ok) {
       return Response.json({ ok: false, error: result.error }, { status: 422 });
     }
     return Response.json({ ok: true, value: result.value });
   } catch (err) {
-    // SECURITY.md M-3/M-4 — an adapter throwing instead of returning a
-    // Result must never become a raw framework 500 with a stack trace, and
-    // the detail (which may include an upstream URL or status code) is
-    // logged server-side only, never relayed to the client.
+    // RM-9 — a config error (e.g. LIVE mode with no key) is a setup problem,
+    // not a transient outage; the client renders distinct copy for it
+    // (`config_error`) instead of the generic "temporarily unavailable"
+    // message. SECURITY.md M-3/M-4 — either way this must never become a raw
+    // framework 500 with a stack trace, and the detail is logged
+    // server-side only, never relayed to the client.
     const detail = err instanceof Error ? err.message : "Unexpected transcription error.";
     logEvent("pipeline.transcribe.err", { detail });
+    if (err instanceof EnvConfigError) {
+      return Response.json(
+        { ok: false, error: { code: "config_error", message: "The server is misconfigured. Contact the app operator." } },
+        { status: 500 },
+      );
+    }
     return Response.json(
       {
         ok: false,

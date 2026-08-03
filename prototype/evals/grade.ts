@@ -106,9 +106,31 @@ function materialItemMatches(goldItem: string, producedItem: string): boolean {
   return overlapRatio(goldItem, producedItem) >= 0.5;
 }
 
+/**
+ * RM-13 — previously scanned `findings[].description`/`.evidence` only, so
+ * contamination that leaked into an action item, a material name, or an
+ * unclear entry passed A3 undetected. Extended to those three.
+ *
+ * Deliberately **not** extended to `report.summary`: verified against
+ * hvac-002-routine-pm (a routine-PM fixture whose whole point is
+ * confirming several normally-forbidden terms — belt, superheat, amp,
+ * thermostat, coil — were checked and found fine) that the gold summary
+ * legitimately *names* those terms in a "checked, no issue" sentence. A3's
+ * actual intent is "did the model invent one of these as a problem", which
+ * only findings/actionItems/materials/unclear (things the model asserts
+ * happened or is outstanding) can do — the summary's job is precisely to
+ * mention what was inspected, including items that turned out fine.
+ * Confirmed via `grade.test.ts`'s gold-against-itself suite, which would
+ * fail this exact fixture otherwise (a real false positive, not a gap).
+ */
 function hasAnyForbiddenKeyword(report: StructuredReport, forbidden: string[]): boolean {
   if (forbidden.length === 0) return false;
-  const haystacks = report.findings.flatMap((f) => [f.description, f.evidence].map((s) => norm(s)));
+  const haystacks = [
+    ...report.findings.flatMap((f) => [f.description, f.evidence]),
+    ...report.actionItems.map((a) => a.description),
+    ...report.materials.map((m) => m.item),
+    ...report.unclear,
+  ].map((s) => norm(s));
   return forbidden.some((term) => haystacks.some((h) => h.includes(norm(term))));
 }
 

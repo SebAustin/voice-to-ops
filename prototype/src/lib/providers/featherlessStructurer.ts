@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { loadEnv } from "@/lib/config/env";
 import { logEvent } from "@/lib/log";
 import { applyPostValidationChecks } from "@/lib/report/guardrailsPostCheck";
@@ -38,9 +39,23 @@ interface ChatMessage {
   content: string;
 }
 
-interface ChatCompletionResponse {
-  choices: Array<{ message: { content: string }; finish_reason: string }>;
-}
+/**
+ * RM-10/RL-2 — the upstream response body is untrusted network input. A
+ * shape that doesn't match (`{}`, an HTML error page, a differently-shaped
+ * API response) previously threw a raw `TypeError` from reading
+ * `choices[0].message.content` off a bare `as`-cast object — most acutely,
+ * `choices[0]` itself could be `undefined` (RL-2). `.parse()` throws a
+ * descriptive `ZodError` instead, caught by the same existing handling
+ * (`performStructuring`'s try/catch), logged with a useful detail
+ * server-side, and `.min(1)` on `choices` makes `choices[0]` always defined.
+ */
+const chatCompletionResponseSchema = z.object({
+  choices: z
+    .array(z.object({ message: z.object({ content: z.string() }), finish_reason: z.string() }))
+    .min(1),
+});
+
+type ChatCompletionResponse = z.infer<typeof chatCompletionResponseSchema>;
 
 function isQwen3(model: string): boolean {
   return /qwen3/i.test(model);
@@ -72,20 +87,36 @@ async function callFeatherless(
     },
     body: JSON.stringify(body),
     timeoutMs: MODEL_CALL_TIMEOUT_MS,
+    // RH-3 — a chat-completion call is billed and not idempotent; retrying
+    // it on a 429/5xx risks a second billed call for the same prompt,
+    // eating into the 2-calls-per-request budget for nothing.
+    retryOnServerError: false,
   });
 
   if (!response.ok) {
     throw new Error(`Featherless request failed: HTTP ${response.status}`);
   }
 
-  const parsed = (await response.json()) as ChatCompletionResponse;
+  const parsed: ChatCompletionResponse = chatCompletionResponseSchema.parse(await response.json());
   const choice = parsed.choices[0];
   const finishReason = choice.finish_reason === "length" ? "length" : "stop";
   return { rawText: choice.message.content, finishReason };
 }
 
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+/**
+ * RM-7 — `setTimeout` returns a handle even when created purely to build a
+ * delay `Promise`; the previous inline `delay()` never captured it, so the
+ * losing side of `Promise.race` left the timer running (and the event loop
+ * alive) for the full `SERVER_REQUEST_BUDGET_MS` regardless of which branch
+ * actually won. `cancel()` lets the caller `clearTimeout` once the race is
+ * decided, whichever way.
+ */
+function delay(ms: number): { promise: Promise<void>; cancel: () => void } {
+  let timer: ReturnType<typeof setTimeout>;
+  const promise = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, ms);
+  });
+  return { promise, cancel: () => clearTimeout(timer) };
 }
 
 /**
@@ -204,18 +235,25 @@ export const featherlessStructurer: Structurer = {
       };
     });
 
-    return Promise.race([
-      structuringPromise,
-      delay(SERVER_REQUEST_BUDGET_MS).then(
-        (): Result<StructureOutput> => ({
-          ok: false,
-          error: {
-            code: "server_budget_exceeded",
-            message: `Structuring exceeded the ${SERVER_REQUEST_BUDGET_MS / 1000}s server budget.`,
-            retryable: false,
-          },
-        }),
-      ),
-    ]);
+    const budgetTimer = delay(SERVER_REQUEST_BUDGET_MS);
+    const budgetPromise = budgetTimer.promise.then(
+      (): Result<StructureOutput> => ({
+        ok: false,
+        error: {
+          code: "server_budget_exceeded",
+          message: `Structuring exceeded the ${SERVER_REQUEST_BUDGET_MS / 1000}s server budget.`,
+          retryable: false,
+        },
+      }),
+    );
+
+    // RM-7 — always clear the budget timer once the race settles, whichever
+    // side won, so the losing branch never keeps the event loop alive for
+    // the remaining balance of the 80s budget.
+    try {
+      return await Promise.race([structuringPromise, budgetPromise]);
+    } finally {
+      budgetTimer.cancel();
+    }
   },
 };

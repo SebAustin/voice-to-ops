@@ -30,12 +30,25 @@ test("Load demo jobs seeds 4 jobs and 11 open actions, with hvac-004's zero-find
   await expect(page.getByRole("button", { name: "Reset demo data" })).toBeVisible();
 });
 
-test("Reset demo data clears back to the empty state", async ({ page }) => {
+test("Reset demo data asks for confirmation (RM-3), then clears back to the empty state when accepted", async ({ page }) => {
   await page.getByRole("button", { name: "Load demo jobs" }).click();
   await expect(page.getByText("4 jobs · 11 open actions")).toBeVisible();
 
+  // RM-3 — Reset now confirms before destroying jobs. Playwright dismisses
+  // dialogs by default, so this must be handled explicitly either way.
+  page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Reset demo data" }).click();
   await expect(page.getByText("No jobs yet.")).toBeVisible();
+});
+
+test("RM-3 — dismissing the Reset confirmation leaves the jobs untouched", async ({ page }) => {
+  await page.getByRole("button", { name: "Load demo jobs" }).click();
+  await expect(page.getByText("4 jobs · 11 open actions")).toBeVisible();
+
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await page.getByRole("button", { name: "Reset demo data" }).click();
+
+  await expect(page.getByText("4 jobs · 11 open actions")).toBeVisible();
 });
 
 test("full demo path: new job -> fixture 001 -> report -> save -> detail -> email -> copy", async ({ page }) => {
@@ -78,7 +91,10 @@ test("a malformed AI response shows the error panel with a raw-output disclosure
   await expect(
     page.getByRole("heading", { name: "The structured report didn't come back in the expected format." }),
   ).toBeVisible();
-  await expect(page.getByText("This is a validation error, not a lost transcript")).toBeVisible();
+  // RH-2 — the panel now renders the guardrail's actual message
+  // ("The report did not match the required schema." for this fixture's
+  // O-3 failure) instead of a fixed generic string.
+  await expect(page.getByText("The report did not match the required schema.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Save Job" })).toHaveCount(0);
 
   await page.getByRole("button", { name: /View raw output/ }).click();
@@ -88,26 +104,54 @@ test("a malformed AI response shows the error panel with a raw-output disclosure
 test("transcription-failed panel offers both Retry and Choose different file, and Retry re-attempts the same input", async ({
   page,
 }) => {
+  // RH-2 (reviews/2026-07-26-full-review.md) reclassified an
+  // unsupported-file-type rejection as non-retryable (it would fail
+  // identically every time — see NON_RETRYABLE_ERROR_CODES in
+  // useCapturePipeline.ts), so it can no longer stand in for a *retryable*
+  // transcription failure. Fake a transient, retryable failure at the
+  // network layer instead — deterministic, no live provider required, and
+  // exercises the actually-relevant code path (`transcription_failed`).
   let transcribeCalls = 0;
   await page.route("**/api/transcribe", async (route) => {
     transcribeCalls += 1;
-    await route.continue();
+    await route.fulfill({
+      status: 422,
+      contentType: "application/json",
+      body: JSON.stringify({
+        ok: false,
+        error: { code: "transcription_failed", message: "Transient transcription failure (test double)." },
+      }),
+    });
   });
 
   await page.goto("/jobs/new");
-  // An unsupported extension fails the route's MIME/extension allowlist
-  // (see src/app/api/transcribe/route.ts) — a real, deterministic way to
-  // reach `error-transcribe` without a live provider.
-  const buffer = Buffer.from("not actually audio");
-  await page.locator('input[type="file"]').setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer });
+  const buffer = Buffer.from("fake audio bytes, contents are ignored by the route fake above");
+  await page.locator('input[type="file"]').setInputFiles({ name: "clip-001.wav", mimeType: "audio/wav", buffer });
 
   await expect(page.getByRole("heading", { name: "Transcription failed." })).toBeVisible();
+  await expect(page.getByText("Transient transcription failure (test double).")).toBeVisible();
   await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Choose different file" })).toBeVisible();
 
   await page.getByRole("button", { name: "Retry" }).click();
   await expect(page.getByRole("heading", { name: "Transcription failed." })).toBeVisible();
   expect(transcribeCalls).toBeGreaterThanOrEqual(2);
+});
+
+test("RH-2/RH-5 — an unsupported file type is a non-retryable failure (rejected client-side, RH-5): no Retry button", async ({
+  page,
+}) => {
+  await page.goto("/jobs/new");
+  const buffer = Buffer.from("not actually audio");
+  await page.locator('input[type="file"]').setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer });
+
+  await expect(page.getByRole("heading", { name: "Transcription failed." })).toBeVisible();
+  // Same message text the server route would have produced — shared via
+  // `@/lib/uploadLimits` (RH-5) — even though this is rejected client-side
+  // before any request is sent.
+  await expect(page.getByText("Unsupported audio type. Allowed: .mp3 .wav .mp4 .m4a.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Choose different file" })).toBeVisible();
 });
 
 test("fixture 004 renders three unclear entries and zero findings, never a blank screen", async ({ page }) => {

@@ -78,6 +78,13 @@
   font-size: var(--text-sm);
 }
 
+/* RM-4 — a failed clipboard copy gets a distinct, honest toast instead of
+   reusing the success styling. */
+.email-panel__toast--error {
+  border-left-color: var(--color-danger);
+  color: var(--color-danger);
+}
+
 @media (max-width: 767px) {
   .email-panel {
     top: auto;

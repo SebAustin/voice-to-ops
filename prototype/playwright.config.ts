@@ -15,6 +15,13 @@ export default defineConfig({
   use: {
     baseURL: "http://127.0.0.1:3100",
     trace: "on-first-retry",
+    // RM-4 (reviews/2026-07-26-full-review.md) — the clipboard toast now
+    // reflects the real `navigator.clipboard.writeText` outcome instead of
+    // always claiming success, so the copy-to-clipboard spec needs the
+    // browser to actually grant the permission. A real foreground-tab
+    // browser session grants this to a genuine user gesture without an
+    // explicit prompt; Playwright's automated context does not by default.
+    permissions: ["clipboard-read", "clipboard-write"],
   },
   projects: [
     {

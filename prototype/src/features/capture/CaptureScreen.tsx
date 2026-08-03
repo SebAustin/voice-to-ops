@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { PipelineStepper } from "@/features/capture/PipelineStepper";
 import { UploadDropzone } from "@/features/capture/UploadDropzone";
-import { useCapturePipeline } from "@/features/capture/useCapturePipeline";
+import { isRetryableErrorCode, useCapturePipeline } from "@/features/capture/useCapturePipeline";
 import { saveJob } from "@/features/jobs/jobStore";
 import type { Job } from "@/features/jobs/types";
 import { TranscriptPanel } from "@/features/report/TranscriptPanel";
@@ -58,16 +58,33 @@ function reviewWarningBanner(warnings: Warning[]): string | null {
  * (pipeline) are always visible; section 3 (review) mounts only once the
  * pipeline reaches `ready` or an error state.
  */
+/** RH-4 — distinct copy for an exhausted call budget: never offered a
+ * Retry (retrying would refuse identically until the process-wide counter
+ * resets), and the title itself says what actually happened rather than
+ * reusing the generic transcription/structuring failure title. */
+const BUDGET_EXHAUSTED_TITLE = "Call budget exhausted.";
+const BUDGET_EXHAUSTED_FALLBACK_MESSAGE =
+  "This process has used its full model-call budget. Ask an operator to reset it (or restart the dev server) before trying again.";
+
 export function CaptureScreen() {
   const router = useRouter();
   const { state, start, startWithFixture, startMalformedDemo, retryStructuring, retryTranscription, reset } =
     useCapturePipeline();
   const [rawOutputOpen, setRawOutputOpen] = useState(false);
+  /** RM-5 — guards Save and both Retry buttons against a double-click/
+   * double-Enter firing the same async action twice (duplicate saved jobs;
+   * in live mode, a second billed call). Only one of these three actions is
+   * ever visible at a time (`state.step` gates each panel), so one shared
+   * flag is enough. */
+  const [actionInFlight, setActionInFlight] = useState(false);
 
   const busy = state.step !== "idle" && state.step !== "ready" && !state.step.startsWith("error");
+  const isBudgetExhausted = state.errorCode === "server_budget_exceeded";
 
   function handleSave() {
+    if (actionInFlight) return;
     if (!state.report || !state.transcript) return;
+    setActionInFlight(true);
     const fixture = state.fixtureId ? FIXTURES.find((f) => f.id === state.fixtureId) : undefined;
     const now = new Date();
     const job: Job = {
@@ -84,6 +101,27 @@ export function CaptureScreen() {
     };
     saveJob(job);
     router.push(`/jobs/${job.id}`);
+    // No reset of actionInFlight — navigating away unmounts this component.
+  }
+
+  async function handleRetryTranscription() {
+    if (actionInFlight) return;
+    setActionInFlight(true);
+    try {
+      await retryTranscription();
+    } finally {
+      setActionInFlight(false);
+    }
+  }
+
+  async function handleRetryStructuring() {
+    if (actionInFlight) return;
+    setActionInFlight(true);
+    try {
+      await retryStructuring();
+    } finally {
+      setActionInFlight(false);
+    }
   }
 
   const severityBreakdown = state.report && state.report.findings.length > 0 ? severityBreakdownLabel(state.report.findings) : "";
@@ -133,16 +171,31 @@ export function CaptureScreen() {
       {state.step === "error-transcribe" && (
         <section className="capture-screen__section">
           <div className="capture-screen__error-panel" role="alert">
-            <h3>Transcription failed.</h3>
-            <p>
-              We couldn&apos;t get a transcript from that audio. Check the file and try again, or switch to a text
-              fixture.
-            </p>
+            {isBudgetExhausted ? (
+              <>
+                <h3>{BUDGET_EXHAUSTED_TITLE}</h3>
+                <p>{state.errorMessage ?? BUDGET_EXHAUSTED_FALLBACK_MESSAGE}</p>
+              </>
+            ) : (
+              <>
+                <h3>Transcription failed.</h3>
+                {/* RH-2 — the server's actual reason (e.g. a guardrail
+                    rejection's real message) renders here; the copy below is
+                    only a fallback for a client-side network/parse failure
+                    that never reached the server at all. */}
+                <p>
+                  {state.errorMessage ??
+                    "We couldn't get a transcript from that audio. Check the file and try again, or switch to a text fixture."}
+                </p>
+              </>
+            )}
             <div className="capture-screen__error-panel__actions">
-              <Button variant="primary" onClick={retryTranscription}>
-                Retry
-              </Button>
-              <Button variant="secondary" onClick={reset}>
+              {!isBudgetExhausted && isRetryableErrorCode(state.errorCode) && (
+                <Button variant="primary" onClick={handleRetryTranscription} disabled={actionInFlight}>
+                  Retry
+                </Button>
+              )}
+              <Button variant="secondary" onClick={reset} disabled={actionInFlight}>
                 Choose different file
               </Button>
             </div>
@@ -153,18 +206,36 @@ export function CaptureScreen() {
       {state.step === "error-structure" && (
         <section className="capture-screen__section">
           <div className="capture-screen__error-panel" role="alert">
-            <h3>The structured report didn&apos;t come back in the expected format.</h3>
-            <p>
-              This is a validation error, not a lost transcript — your transcript is safe. Retry structuring, or
-              view the raw model output below.
-            </p>
+            {isBudgetExhausted ? (
+              <>
+                <h3>{BUDGET_EXHAUSTED_TITLE}</h3>
+                <p>{state.errorMessage ?? BUDGET_EXHAUSTED_FALLBACK_MESSAGE}</p>
+              </>
+            ) : (
+              <>
+                <h3>The structured report didn&apos;t come back in the expected format.</h3>
+                <p>
+                  {state.errorMessage ??
+                    "This is a validation error, not a lost transcript — your transcript is safe. Retry structuring, or view the raw model output below."}
+                </p>
+              </>
+            )}
             <div className="capture-screen__error-panel__actions">
-              <Button variant="primary" onClick={retryStructuring}>
-                Retry structuring
+              {!isBudgetExhausted && isRetryableErrorCode(state.errorCode) && (
+                <Button variant="primary" onClick={handleRetryStructuring} disabled={actionInFlight}>
+                  Retry structuring
+                </Button>
+              )}
+              {/* Always available: previously a non-retryable error-structure
+                  code had no way out of this panel at all besides a reload. */}
+              <Button variant="secondary" onClick={reset} disabled={actionInFlight}>
+                Choose different file
               </Button>
-              <Button variant="ghost" onClick={() => setRawOutputOpen((v) => !v)}>
-                View raw output {rawOutputOpen ? "▴" : "▾"}
-              </Button>
+              {state.rawOutput !== undefined && (
+                <Button variant="ghost" onClick={() => setRawOutputOpen((v) => !v)}>
+                  View raw output {rawOutputOpen ? "▴" : "▾"}
+                </Button>
+              )}
             </div>
             {rawOutputOpen && (
               <div className="capture-screen__raw-output">
@@ -198,10 +269,10 @@ export function CaptureScreen() {
             </div>
           </div>
           <div className="capture-screen__actions">
-            <Button variant="secondary" onClick={reset}>
+            <Button variant="secondary" onClick={reset} disabled={actionInFlight}>
               Discard
             </Button>
-            <Button variant="primary" onClick={handleSave}>
+            <Button variant="primary" onClick={handleSave} disabled={actionInFlight}>
               Save Job
             </Button>
           </div>

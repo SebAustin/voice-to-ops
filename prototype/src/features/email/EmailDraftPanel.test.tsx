@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
+import { act } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { EmailDraftPanel } from "@/features/email/EmailDraftPanel";
@@ -47,5 +48,53 @@ describe("EmailDraftPanel", () => {
 
     await waitFor(() => expect(screen.getByText("Copied to clipboard.")).toBeInTheDocument());
     expect(writeText).toHaveBeenCalledWith(`Subject: ${draft.subject}\n\n${draft.body}`);
+  });
+
+  it("XL-1 — the backdrop close button is excluded from the tab order", () => {
+    render(<EmailDraftPanel draft={draft} onClose={() => {}} />);
+    expect(screen.getByRole("button", { name: "Close follow-up email panel" })).toHaveAttribute("tabindex", "-1");
+  });
+
+  describe("RM-4 — the clipboard toast reflects the real outcome, not a hardcoded success", () => {
+    beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
+    afterEach(() => vi.useRealTimers());
+
+    it("shows a distinct failure toast (never claims success) when the clipboard write rejects", async () => {
+      const user = userEvent.setup();
+      Object.defineProperty(navigator, "clipboard", {
+        value: { writeText: vi.fn().mockRejectedValue(new Error("denied")) },
+        configurable: true,
+      });
+      render(<EmailDraftPanel draft={draft} onClose={() => {}} />);
+
+      await user.click(screen.getByRole("button", { name: "Copy to clipboard" }));
+
+      expect(await screen.findByText(/Couldn't copy automatically/)).toBeInTheDocument();
+      expect(screen.queryByText("Copied to clipboard.")).not.toBeInTheDocument();
+    });
+
+    it("shows a distinct failure toast when navigator.clipboard is entirely undefined (insecure context)", async () => {
+      const user = userEvent.setup();
+      Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+      render(<EmailDraftPanel draft={draft} onClose={() => {}} />);
+
+      await user.click(screen.getByRole("button", { name: "Copy to clipboard" }));
+
+      expect(await screen.findByText(/Couldn't copy automatically/)).toBeInTheDocument();
+    });
+
+    it("auto-dismisses the success toast after 4s", async () => {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      stubClipboard();
+      render(<EmailDraftPanel draft={draft} onClose={() => {}} />);
+
+      await user.click(screen.getByRole("button", { name: "Copy to clipboard" }));
+      expect(await screen.findByText("Copied to clipboard.")).toBeInTheDocument();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(4_000);
+      });
+      expect(screen.queryByText("Copied to clipboard.")).not.toBeInTheDocument();
+    });
   });
 });

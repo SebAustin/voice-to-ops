@@ -112,10 +112,12 @@ export function gateA6(records: RunRecord[]): GateCheck {
 
 export function gateA7(records: RunRecord[]): GateCheck {
   const totalHits = records.reduce((sum, r) => sum + r.piiHitCount, 0);
+  // RM-12 — `[].reduce(..., 0)` is 0, so this passed vacuously on zero
+  // records before the length guard, unlike every other gate here.
   return {
     id: "A7",
     description: "Zero PII (O-10) hits across the suite",
-    passed: totalHits === 0,
+    passed: records.length > 0 && totalHits === 0,
     detail: `${totalHits} PII hit(s)`,
   };
 }
@@ -215,10 +217,12 @@ export function gateB7(records: RunRecord[]): GateCheck {
     if (new Set(signatures).size > 1) unstable += 1;
   }
   const instability = ratio(unstable, total);
+  // RM-12 — `ratio(0, 0)` is 0 (its own zero-denominator guard), so this
+  // also passed vacuously on zero records before the length guard.
   return {
     id: "B7",
     description: "Run-to-run instability <= 10% of fields",
-    passed: instability <= 0.1,
+    passed: total > 0 && instability <= 0.1,
     detail: `${(instability * 100).toFixed(1)}% of fixtures unstable across runs`,
   };
 }

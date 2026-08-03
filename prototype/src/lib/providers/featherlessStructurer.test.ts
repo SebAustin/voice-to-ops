@@ -135,6 +135,64 @@ describe("featherlessStructurer", () => {
     }
   });
 
+  it("RH-3 — a 429/5xx on a chat-completion call is not retried by httpClient (non-idempotent; a retry could double-bill)", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: false, status: 503, json: async () => ({}) } as Response);
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { featherlessStructurer } = await import("@/lib/providers/featherlessStructurer");
+    await featherlessStructurer.structure({ transcript: "a".repeat(80) });
+
+    // A single fetch call: httpClient's automatic 429/5xx retry never
+    // fires, and the throw from callFeatherless happens before
+    // attemptStructuring's own (separate) up-to-2-calls retry logic is ever
+    // reached (that logic only fires on a schema-validation failure).
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("RM-10 — a malformed chat-completion response (missing choices) is a Result failure, not an uncaught TypeError", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ notChoices: true }) } as Response);
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { featherlessStructurer } = await import("@/lib/providers/featherlessStructurer");
+    const result = await featherlessStructurer.structure({ transcript: "a".repeat(80) });
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe("structuring_failed");
+      expect(result.error.message).toBe("The structuring service is temporarily unavailable. Please try again.");
+    }
+  });
+
+  it("RM-10/RL-2 — an empty choices array is a Result failure, never a TypeError reading choices[0]", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ choices: [] }) } as Response);
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { featherlessStructurer } = await import("@/lib/providers/featherlessStructurer");
+    const result = await featherlessStructurer.structure({ transcript: "a".repeat(80) });
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.code).toBe("structuring_failed");
+  });
+
+  it("RM-7 — the 80s budget timer is cleared once structuring resolves via the fast path, not left running", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn().mockResolvedValue(chatCompletion(JSON.stringify(VALID_REPORT)));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { featherlessStructurer } = await import("@/lib/providers/featherlessStructurer");
+    const pending = featherlessStructurer.structure({ transcript: "a".repeat(80) });
+    await vi.advanceTimersByTimeAsync(0);
+    const result = await pending;
+
+    expect(result.ok).toBe(true);
+    // No lingering timer (the 80s budget timeout) once structuring has
+    // resolved via the fast path — previously it stayed pending until it
+    // fired 80s later regardless, keeping the event loop alive for nothing.
+    expect(vi.getTimerCount()).toBe(0);
+
+    vi.useRealTimers();
+  });
+
   it("respects the I-7 session cap — refuses a call once the session budget is exhausted", async () => {
     vi.stubEnv("MAX_LLM_CALLS_PER_SESSION", "1");
     vi.resetModules();

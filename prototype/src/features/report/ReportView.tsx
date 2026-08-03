@@ -13,6 +13,13 @@ interface ReportViewProps {
   warnings?: Warning[];
   doneActionItemIds: string[];
   onToggleActionItem: (actionItemId: string) => void;
+  /** XH-1 (reviews/2026-07-26-full-review.md) — the section headings below
+   * (Summary/Findings/Action items/Materials, plus `UnclearPanel`'s) must
+   * continue the caller's heading outline with no skipped level.
+   * `JobDetailScreen` nests this directly under its own `<h1>` and must
+   * pass 2; the default (3) matches the historical behavior for any caller
+   * that itself wraps this under its own `<h2>`. */
+  headingLevel?: 2 | 3;
 }
 
 const SEVERITY_RANK: Record<Finding["severity"], number> = { critical: 3, major: 2, minor: 1 };
@@ -24,7 +31,15 @@ const SEVERITY_RANK: Record<Finding["severity"], number> = { critical: 3, major:
  * reaches this screen, including on a zero-finding report (Screen 3b),
  * where `UnclearPanel` carries the whole screen.
  */
-export function ReportView({ report, transcript, warnings = [], doneActionItemIds, onToggleActionItem }: ReportViewProps) {
+export function ReportView({
+  report,
+  transcript,
+  warnings = [],
+  doneActionItemIds,
+  onToggleActionItem,
+  headingLevel = 3,
+}: ReportViewProps) {
+  const HeadingTag = headingLevel === 2 ? "h2" : "h3";
   const sorted = [...report.findings].sort((a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity]);
   const expandedFindings = sorted.filter((f) => f.severity !== "minor");
   const minorFindings = sorted.filter((f) => f.severity === "minor");
@@ -53,12 +68,12 @@ export function ReportView({ report, transcript, warnings = [], doneActionItemId
         )}
 
         <section aria-labelledby="summary-heading">
-          <h3 id="summary-heading">Summary</h3>
+          <HeadingTag id="summary-heading">Summary</HeadingTag>
           <p>{report.summary}</p>
         </section>
 
         <section aria-labelledby="findings-heading">
-          <h3 id="findings-heading">Findings ({report.findings.length})</h3>
+          <HeadingTag id="findings-heading">Findings ({report.findings.length})</HeadingTag>
           {report.findings.length === 0 ? (
             <p className="report-view__empty">No findings recorded on this visit.</p>
           ) : (
@@ -83,7 +98,7 @@ export function ReportView({ report, transcript, warnings = [], doneActionItemId
         </section>
 
         <section aria-labelledby="action-items-heading">
-          <h3 id="action-items-heading">{actionItemsHeader}</h3>
+          <HeadingTag id="action-items-heading">{actionItemsHeader}</HeadingTag>
           {report.actionItems.length === 0 ? (
             <p className="report-view__empty">No action items.</p>
           ) : (
@@ -101,11 +116,11 @@ export function ReportView({ report, transcript, warnings = [], doneActionItemId
         </section>
 
         <section aria-labelledby="materials-heading">
-          <h3 id="materials-heading">Materials ({report.materials.length})</h3>
+          <HeadingTag id="materials-heading">Materials ({report.materials.length})</HeadingTag>
           <MaterialsTable materials={report.materials} />
         </section>
 
-        <UnclearPanel unclear={report.unclear} />
+        <UnclearPanel unclear={report.unclear} headingLevel={headingLevel} />
       </div>
     </div>
   );

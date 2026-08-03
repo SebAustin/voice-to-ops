@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest";
-import { computeLatencyReport, type LatencySample } from "./latency";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { computeLatencyReport, readAllLatencySamples, type LatencySample } from "./latency";
 
 function samplesOf(msValues: number[]): LatencySample[] {
   return msValues.map((ms) => ({ fixtureId: "hvac-001-rtu-critical", ms }));
@@ -50,5 +53,47 @@ describe("computeLatencyReport (PLAN.md §7 reporting rules)", () => {
     expect(report.n).toBe(0);
     expect(report.observedMax).toBeNull();
     expect(report.p50Suppressed).toBe(true);
+  });
+
+  it("RM-14 — filters out non-finite ms values (NaN/undefined/Infinity) instead of letting them corrupt the stats", () => {
+    const samples: LatencySample[] = [
+      { fixtureId: "hvac-001-rtu-critical", ms: 1000 },
+      { fixtureId: "hvac-001-rtu-critical", ms: NaN },
+      { fixtureId: "hvac-001-rtu-critical", ms: undefined as unknown as number },
+      { fixtureId: "hvac-001-rtu-critical", ms: Infinity },
+      { fixtureId: "hvac-001-rtu-critical", ms: 2000 },
+    ];
+    const report = computeLatencyReport(samples);
+    expect(report.n).toBe(2);
+    expect(report.observedMax).toBe(2000);
+  });
+});
+
+describe("readAllLatencySamples (RM-14 — warns on an unusable results file rather than silently dropping it)", () => {
+  let dir: string;
+
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+    vi.restoreAllMocks();
+  });
+
+  it("warns and skips a corrupt (unparseable) JSON file, but still pools samples from the valid ones", () => {
+    dir = mkdtempSync(join(tmpdir(), "latency-test-"));
+    writeFileSync(join(dir, "good.json"), JSON.stringify({ runs: [{ fixtureId: "hvac-001-rtu-critical", ms: 5000 }] }));
+    writeFileSync(join(dir, "corrupt.json"), "{not valid json");
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const samples = readAllLatencySamples(dir);
+
+    expect(samples).toEqual([{ fixtureId: "hvac-001-rtu-critical", ms: 5000 }]);
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("corrupt.json"));
+  });
+
+  it("returns an empty array without warning when the directory itself does not exist", () => {
+    dir = join(tmpdir(), "latency-test-does-not-exist");
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    expect(readAllLatencySamples(dir)).toEqual([]);
+    expect(warnSpy).not.toHaveBeenCalled();
   });
 });

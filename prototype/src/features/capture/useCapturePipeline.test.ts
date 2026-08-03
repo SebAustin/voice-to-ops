@@ -12,6 +12,10 @@ import type { StructuredReport } from "@/lib/report/schema";
  * user. `fetch` is stubbed per test so no network call ever leaves the
  * process, matching the repo's existing idiom (see httpClient.test.ts,
  * featherlessStructurer.test.ts).
+ *
+ * RH-1/RH-2/RH-5/RM-6 robustness coverage (reviews/2026-07-26-full-review.md)
+ * lives in the sibling `useCapturePipelineRobustness.test.ts`, split out
+ * purely to keep both files under the repo's 400-line cap.
  */
 
 const REPORT: StructuredReport = {
@@ -27,7 +31,7 @@ function okResponse(value: unknown): Response {
   return { json: async () => ({ ok: true, value }) } as unknown as Response;
 }
 
-function errResponse(error: { message: string; rawText?: string; jobId?: string }): Response {
+function errResponse(error: { message: string; rawText?: string; jobId?: string; code?: string }): Response {
   return { json: async () => ({ ok: false, error }) } as unknown as Response;
 }
 

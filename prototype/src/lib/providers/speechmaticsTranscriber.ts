@@ -1,7 +1,8 @@
+import { z } from "zod";
 import { loadEnv } from "@/lib/config/env";
 import { logEvent } from "@/lib/log";
 import { httpRequest } from "@/lib/providers/httpClient";
-import type { Result, TranscribeInput, TranscribeOutput, Transcriber } from "@/lib/providers/types";
+import type { Result, TranscribeInput, TranscribeOptions, TranscribeOutput, Transcriber } from "@/lib/providers/types";
 
 /**
  * The live Speechmatics adapter (PLAN.md §4.7, M5). Batch transcription is
@@ -26,13 +27,22 @@ const POLL_REQUEST_TIMEOUT_MS = 10_000;
  * (see the catch sites below) and this fixed string is all a caller sees. */
 const GENERIC_TRANSCRIBE_ERROR_MESSAGE = "The transcription service is temporarily unavailable. Please try again.";
 
-interface JobSubmitResponse {
-  id: string;
-}
+/**
+ * RM-10 — the upstream response body is untrusted network input, not just
+ * unvalidated. A shape that doesn't match (`{}`, an HTML error page, a
+ * differently-versioned API response) previously threw a raw `TypeError`
+ * from a bare `as` cast deep inside `.json.id`/`.choices[0]`, which the
+ * outer catch relabeled as a generic outage — same failure mode, worse
+ * diagnosis. `.parse()` throws a descriptive `ZodError` instead, caught by
+ * the same existing handling, logged with a useful detail server-side.
+ */
+const jobSubmitResponseSchema = z.object({ id: z.string().min(1) });
+const jobStatusResponseSchema = z.object({
+  job: z.object({ id: z.string().min(1), status: z.enum(["running", "done", "rejected"]) }),
+});
 
-interface JobStatusResponse {
-  job: { id: string; status: "running" | "done" | "rejected" };
-}
+type JobSubmitResponse = z.infer<typeof jobSubmitResponseSchema>;
+type JobStatusResponse = z.infer<typeof jobStatusResponseSchema>;
 
 function authHeaders(apiKey: string): Record<string, string> {
   return { Authorization: `Bearer ${apiKey}` };
@@ -55,21 +65,39 @@ async function submitJob(env: ReturnType<typeof loadEnv>, bytes: Uint8Array, fil
     headers: authHeaders(env.speechmatics.apiKey ?? ""),
     body: formData,
     timeoutMs: SUBMIT_TIMEOUT_MS,
+    // RH-3 — submitting a job bills real money and is not idempotent;
+    // retrying it on a 429/5xx would risk a second billed job for the same
+    // audio, exactly what resume-not-resubmit (§4.7) exists to avoid.
+    retryOnServerError: false,
   });
 
   if (!response.ok) {
     throw new Error(`Speechmatics job submission failed: HTTP ${response.status}`);
   }
-  const parsed = (await response.json()) as JobSubmitResponse;
+  const parsed: JobSubmitResponse = jobSubmitResponseSchema.parse(await response.json());
   logEvent("speechmatics.job.submitted", { jobId: parsed.id });
   return parsed.id;
 }
 
+/** Exported for a direct unit test of RM-11's deadline-math fix — never lets
+ * the backoff wait itself push the loop past the deadline. */
+export function clampedBackoffMs(backoffMs: number, remainingMs: number): number {
+  return Math.min(backoffMs, remainingMs);
+}
+
+/**
+ * RM-11 — the deadline was previously only checked at the top of the loop,
+ * so a single iteration (up to `POLL_REQUEST_TIMEOUT_MS` for the request,
+ * plus up to the largest backoff step) could overrun `POLL_CEILING_MS` by
+ * several seconds before the *next* loop check caught it. The backoff wait
+ * is now clamped to the remaining budget and the loop exits as soon as the
+ * deadline passes, rather than starting another full iteration.
+ */
 async function pollUntilDone(env: ReturnType<typeof loadEnv>, jobId: string): Promise<void> {
   const deadline = Date.now() + POLL_CEILING_MS;
   let attempt = 0;
 
-  while (Date.now() < deadline) {
+  while (true) {
     const response = await httpRequest({
       url: `${env.speechmatics.apiUrl}/jobs/${jobId}`,
       method: "GET",
@@ -78,15 +106,20 @@ async function pollUntilDone(env: ReturnType<typeof loadEnv>, jobId: string): Pr
     });
     if (!response.ok) throw new Error(`Speechmatics job poll failed: HTTP ${response.status}`);
 
-    const parsed = (await response.json()) as JobStatusResponse;
+    const parsed: JobStatusResponse = jobStatusResponseSchema.parse(await response.json());
     logEvent("speechmatics.job.polled", { jobId, status: parsed.job.status });
 
     if (parsed.job.status === "done") return;
     if (parsed.job.status === "rejected") throw new Error(`Speechmatics job ${jobId} was rejected`);
 
-    const waitMs = POLL_BACKOFF_SEQUENCE_MS[Math.min(attempt, POLL_BACKOFF_SEQUENCE_MS.length - 1)];
-    await new Promise((resolve) => setTimeout(resolve, waitMs));
+    const remainingMs = deadline - Date.now();
+    if (remainingMs <= 0) break;
+
+    const backoffMs = POLL_BACKOFF_SEQUENCE_MS[Math.min(attempt, POLL_BACKOFF_SEQUENCE_MS.length - 1)];
+    await new Promise((resolve) => setTimeout(resolve, clampedBackoffMs(backoffMs, remainingMs)));
     attempt += 1;
+
+    if (Date.now() >= deadline) break;
   }
 
   throw new Error(`Speechmatics job ${jobId} did not complete within ${POLL_CEILING_MS / 1000}s`);
@@ -127,7 +160,32 @@ export async function cancelJob(jobId: string): Promise<void> {
   }
 }
 
-async function runJob(env: ReturnType<typeof loadEnv>, jobId: string): Promise<Result<TranscribeOutput>> {
+/**
+ * RM-11 — `cancelJob` existed but was never actually called anywhere in
+ * production: an abandoned job (client disconnects, tab closes mid-poll)
+ * ran to completion and got billed for nothing. Wired here as a
+ * fire-and-forget best-effort cancel, logged either way — never blocks or
+ * fails the transcription flow itself.
+ */
+function wireCancelOnAbort(jobId: string, signal?: AbortSignal): void {
+  if (!signal) return;
+  if (signal.aborted) {
+    logEvent("speechmatics.job.abandoned", { jobId, reason: "client request already aborted" });
+    void cancelJob(jobId);
+    return;
+  }
+  signal.addEventListener(
+    "abort",
+    () => {
+      logEvent("speechmatics.job.abandoned", { jobId, reason: "client request aborted — cancelling" });
+      void cancelJob(jobId);
+    },
+    { once: true },
+  );
+}
+
+async function runJob(env: ReturnType<typeof loadEnv>, jobId: string, signal?: AbortSignal): Promise<Result<TranscribeOutput>> {
+  wireCancelOnAbort(jobId, signal);
   const start = Date.now();
   try {
     await pollUntilDone(env, jobId);
@@ -144,7 +202,7 @@ async function runJob(env: ReturnType<typeof loadEnv>, jobId: string): Promise<R
 }
 
 export const speechmaticsTranscriber: Transcriber = {
-  async transcribe(input: TranscribeInput): Promise<Result<TranscribeOutput>> {
+  async transcribe(input: TranscribeInput, options?: TranscribeOptions): Promise<Result<TranscribeOutput>> {
     const env = loadEnv();
     const start = Date.now();
     logEvent("pipeline.transcribe.start", { mode: "live", kind: input.kind });
@@ -152,7 +210,7 @@ export const speechmaticsTranscriber: Transcriber = {
     if (input.kind === "resume") {
       // Never resubmits the audio — re-polls the existing job only (§4.7 step 3).
       logEvent("pipeline.transcribe.resume", { jobId: input.jobId });
-      return runJob(env, input.jobId);
+      return runJob(env, input.jobId, options?.signal);
     }
 
     if (input.kind === "fixture") {
@@ -164,7 +222,7 @@ export const speechmaticsTranscriber: Transcriber = {
 
     try {
       const jobId = await submitJob(env, input.bytes, input.filename, input.mimeType);
-      const result = await runJob(env, jobId);
+      const result = await runJob(env, jobId, options?.signal);
       logEvent(result.ok ? "pipeline.transcribe.ok" : "pipeline.transcribe.err", { jobId, ms: Date.now() - start });
       // Submission succeeded even if the job later failed — carry the jobId
       // on the error so the caller can resume-not-resubmit (§4.7) instead of
