@@ -1,0 +1,37 @@
+[
+  {
+    "id": "n1-hook",
+    "text": "A field technician finishes an HVAC inspection, and now has to turn forty-five minutes of notes, findings, and next steps into a written report, usually typed up later, from memory, back at the office. Voice-to-Ops turns the dictation they'd give anyway into a structured, dispatch-ready report in under a minute.",
+    "durationSeconds": 18.642333
+  },
+  {
+    "id": "n2a-new-job",
+    "text": "Here's a real inspection dictation: a rooftop HVAC unit, recorded on a jobsite.",
+    "durationSeconds": 5.499063
+  },
+  {
+    "id": "n2b-pipeline",
+    "text": "In the live version, Speechmatics transcribes it, then an open model on Featherless structures it into findings, severities, and action items, no manual form-filling. This rehearsal is running the prototype's mock pipeline: same shape, no live calls yet.",
+    "durationSeconds": 15.821375
+  },
+  {
+    "id": "n2c-report",
+    "text": "The model found a cracked heat exchanger, flagged critical, tagged safety, and it shows exactly which words in the dictation it's grounded in. Every finding carries that evidence quote. Action items get a due window instead of a guessed date, because that's something the dictation can actually support.",
+    "durationSeconds": 16.776875
+  },
+  {
+    "id": "n2d-email",
+    "text": "One click drafts the follow-up email straight from the report: no retyping the findings, no second AI call, just a template rendering the same data you just saw. Copy, and it's ready to send.",
+    "durationSeconds": 11.658521
+  },
+  {
+    "id": "n3-trap",
+    "text": "This dictation also mentions what would happen if the compressor ran another month, and a completely different job the tech did that morning. The report doesn't invent findings from either one: a hypothetical isn't a finding, and another site isn't this report. What it can't determine, like an economizer it couldn't get access to, goes here, in an explicit \"not determined\" list, instead of being guessed at.",
+    "durationSeconds": 22.59125
+  },
+  {
+    "id": "n4-close",
+    "text": "That's Voice-to-Ops, built for field service technicians and inspectors. This has been a rehearsal walkthrough of the prototype. The eligible submission demo will be re-recorded against the live native.builder app, running real Speechmatics and Featherless calls, during build week.",
+    "durationSeconds": 15.241833
+  }
+]

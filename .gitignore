@@ -21,3 +21,14 @@ test-results/
 .DS_Store
 *.log
 *.tsbuildinfo
+
+# Video pipeline — large/regeneratable media only, never committed (see
+# launch/video/README.md to regenerate). Scripts and small JSON manifests
+# (durations.json, timings.json) under launch/video/build/ ARE versioned —
+# only the binary outputs below are ignored.
+launch/video/*.mp4
+launch/video/build/capture/recordings/
+launch/video/build/narration/*.aiff
+launch/video/build/narration/*.wav
+launch/video/build/cards/*.png
+launch/video/build/final/

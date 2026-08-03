@@ -1,0 +1,13 @@
+{
+  "narrationOffsetsSeconds": {
+    "n1-hook": 0.828,
+    "n2a-new-job": 21.681,
+    "n2b-pipeline": 28.786,
+    "n2c-report": 46.976,
+    "n2d-email": 66.094,
+    "n3-trap": 80.625,
+    "n4-close": 104.873
+  },
+  "captureEndSeconds": 121.216,
+  "recording": "/Users/sebastienhenry/Documents/Hackathons/AI Factory/launch/video/build/capture/recordings/screen-capture.webm"
+}

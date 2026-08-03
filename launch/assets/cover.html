@@ -1,0 +1,550 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Voice-to-Ops — Cover</title>
+<style>
+  :root {
+    /* Tokens verbatim from design/UX-SPEC.md §4 / prototype/src/styles/tokens.css */
+    --color-bg: #F5F3EE;
+    --color-bg-inset: #EDEAE2;
+    --color-surface: #FFFFFF;
+    --color-border: #D8D3C7;
+    --color-border-strong: #1C1B19;
+
+    --color-ink: #1C1B19;
+    --color-ink-muted: #55524A;
+    --color-ink-inverse: #F5F3EE;
+
+    --color-accent: #E8590C;
+    --color-accent-strong: #B54708;
+    --color-accent-tint: #FDEEE3;
+
+    --color-status-ready: #1E7A4C;
+
+    --color-severity-critical-bg: #FDE7E4;
+    --color-severity-critical-text: #7A1B0D;
+    --color-severity-critical-border: #C4361B;
+
+    --color-severity-major-bg: #FDEEDB;
+    --color-severity-major-text: #7A3E05;
+    --color-severity-major-border: #C9700A;
+
+    --color-severity-minor-bg: #E7EEF3;
+    --color-severity-minor-text: #1F4A66;
+    --color-severity-minor-border: #4A7C99;
+
+    --font-display: "Archivo Expanded", "Barlow Condensed", system-ui, sans-serif;
+    --font-body: "Inter", system-ui, -apple-system, sans-serif;
+    --font-mono: "IBM Plex Mono", "JetBrains Mono", ui-monospace, monospace;
+
+    --shadow-sm: 0 1px 2px rgba(28, 27, 25, 0.08);
+    --shadow-card: 0 10px 28px rgba(28, 27, 25, 0.10), 0 2px 6px rgba(28, 27, 25, 0.06);
+
+    --radius-sm: 2px;
+    --radius-md: 4px;
+    --radius-pill: 999px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    width: 1920px;
+    height: 1080px;
+    overflow: hidden;
+    background: var(--color-bg);
+    font-family: var(--font-body);
+    color: var(--color-ink);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .stage {
+    position: relative;
+    width: 1920px;
+    height: 1080px;
+    overflow: hidden;
+  }
+
+  /* Paper grain — CSS-only dot grid, no external assets */
+  .stage::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image: radial-gradient(var(--color-border) 1px, transparent 1.4px);
+    background-size: 26px 26px;
+    opacity: 0.5;
+    pointer-events: none;
+  }
+
+  .content {
+    position: relative;
+    z-index: 1;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    padding: 72px 96px 48px;
+  }
+
+  .kicker-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 18px;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .kicker {
+    font-family: var(--font-mono);
+    font-size: 15px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--color-ink-muted);
+  }
+
+  .kicker .dot {
+    color: var(--color-accent);
+  }
+
+  .badge {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--color-accent-strong);
+    border: 1px solid var(--color-accent);
+    border-radius: var(--radius-pill);
+    padding: 6px 16px;
+  }
+
+  .title-block {
+    padding-top: 58px;
+  }
+
+  .title {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 140px;
+    line-height: 0.92;
+    letter-spacing: -3px;
+    color: var(--color-ink);
+  }
+
+  .title .accent-dash {
+    color: var(--color-accent-strong);
+  }
+
+  .tagline {
+    font-family: var(--font-body);
+    font-weight: 500;
+    font-size: 36px;
+    line-height: 1.3;
+    color: var(--color-ink-muted);
+    margin-top: 20px;
+    max-width: 1050px;
+  }
+
+  .motif {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 28px;
+    margin-top: 54px;
+  }
+
+  /* ---- Left card: dictation / waveform ---- */
+  .card {
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-card);
+    padding: 30px 40px;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .card-left {
+    width: 610px;
+    height: 460px;
+    transform: translateY(10px);
+  }
+
+  .card-right {
+    width: 800px;
+    height: 460px;
+    transform: translateY(-10px);
+  }
+
+  .card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .mic-label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--color-accent-strong);
+  }
+
+  .mic-label span {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--color-ink-muted);
+  }
+
+  .rec-time {
+    font-family: var(--font-mono);
+    font-size: 22px;
+    font-weight: 600;
+    color: var(--color-accent-strong);
+  }
+
+  .hr {
+    border: none;
+    border-top: 1px solid var(--color-border);
+    margin: 16px 0 20px;
+  }
+
+  .waveform {
+    height: 200px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 5px;
+  }
+
+  .bar {
+    width: 8px;
+    border-radius: 1px 1px 0 0;
+    background: var(--color-ink-muted);
+    opacity: 0.55;
+  }
+
+  .bar.peak {
+    background: var(--color-accent-strong);
+    opacity: 1;
+  }
+
+  .caption {
+    font-family: var(--font-mono);
+    font-size: 14px;
+    color: var(--color-ink-muted);
+    margin-top: 26px;
+  }
+
+  /* ---- Middle: pipeline arrow ---- */
+  .pipeline {
+    width: 190px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+  }
+
+  .pipeline-label {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--color-ink-muted);
+    text-align: center;
+  }
+
+  .pipeline-arrow {
+    font-family: var(--font-display);
+    font-size: 84px;
+    font-weight: 700;
+    color: var(--color-accent-strong);
+    line-height: 1;
+  }
+
+  /* ---- Right card: structured report ---- */
+  .job-id {
+    font-family: var(--font-mono);
+    font-size: 21px;
+    font-weight: 700;
+    color: var(--color-ink);
+  }
+
+  .status-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: var(--color-status-ready);
+    background: #E7F3EC;
+    border: 1px solid var(--color-status-ready);
+    border-radius: var(--radius-pill);
+    padding: 5px 12px;
+  }
+
+  .section-label {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--color-ink-muted);
+    margin-bottom: 14px;
+  }
+
+  .finding {
+    margin-bottom: 12px;
+  }
+
+  .finding-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .sev-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    border-radius: var(--radius-pill);
+    padding: 4px 12px;
+    white-space: nowrap;
+  }
+
+  .sev-critical {
+    background: var(--color-severity-critical-bg);
+    color: var(--color-severity-critical-text);
+    border: 1px solid var(--color-severity-critical-border);
+  }
+
+  .sev-major {
+    background: var(--color-severity-major-bg);
+    color: var(--color-severity-major-text);
+    border: 1px solid var(--color-severity-major-border);
+  }
+
+  .sev-minor {
+    background: var(--color-severity-minor-bg);
+    color: var(--color-severity-minor-text);
+    border: 1px solid var(--color-severity-minor-border);
+  }
+
+  .cat-chip {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--color-ink-muted);
+    text-transform: lowercase;
+  }
+
+  .finding-desc {
+    font-family: var(--font-body);
+    font-size: 16px;
+    font-weight: 500;
+    color: var(--color-ink);
+    margin-top: 8px;
+  }
+
+  .finding-compact {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .finding-compact .finding-desc {
+    margin-top: 0;
+    font-size: 15px;
+    font-weight: 400;
+    flex: 1;
+  }
+
+  .evidence {
+    font-family: var(--font-mono);
+    font-size: 14px;
+    font-style: italic;
+    color: var(--color-ink-muted);
+    margin-top: 7px;
+  }
+
+  .disclosure {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--color-ink-muted);
+    margin-top: 4px;
+  }
+
+  .action-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  .action-text {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 15px;
+    font-weight: 500;
+    color: var(--color-ink);
+  }
+
+  .checkbox {
+    font-size: 18px;
+    color: var(--color-ink-muted);
+  }
+
+  .due-chip {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    color: var(--color-accent-strong);
+    background: var(--color-accent-tint);
+    border: 1px solid var(--color-accent);
+    border-radius: var(--radius-pill);
+    padding: 4px 10px;
+    white-space: nowrap;
+  }
+
+  .card-footer {
+    margin-top: auto;
+    padding-top: 18px;
+    border-top: 1px solid var(--color-border);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    color: var(--color-ink-muted);
+  }
+
+  footer {
+    margin-top: auto;
+    border-top: 1px solid var(--color-border);
+    padding-top: 22px;
+    text-align: center;
+  }
+
+  footer p {
+    font-family: var(--font-mono);
+    font-size: 15px;
+    letter-spacing: 1px;
+    color: var(--color-ink-muted);
+  }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="content">
+
+      <div class="kicker-row">
+        <span class="kicker">VOICE-TO-OPS <span class="dot">·</span> FIELD REPORT SYSTEM</span>
+        <span class="badge">Severity-Graded Reports</span>
+      </div>
+
+      <div class="title-block">
+        <h1 class="title">Voice&#8209;to&#8209;Ops</h1>
+        <p class="tagline">Field reports that write themselves.</p>
+      </div>
+
+      <div class="motif">
+        <!-- Left: dictation captured as a waveform -->
+        <div class="card card-left">
+          <div class="card-header">
+            <div class="mic-label">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                <line x1="12" y1="19" x2="12" y2="23"/>
+                <line x1="8" y1="23" x2="16" y2="23"/>
+              </svg>
+              <span>Dictated on site</span>
+            </div>
+            <span class="rec-time">00:42</span>
+          </div>
+          <hr class="hr" />
+          <div class="waveform" id="waveform"></div>
+          <p class="caption">Speechmatics transcribes the raw audio, verbatim.</p>
+        </div>
+
+        <!-- Middle: pipeline -->
+        <div class="pipeline">
+          <span class="pipeline-label">Transcribe</span>
+          <span class="pipeline-arrow">&rarr;</span>
+          <span class="pipeline-label">Structure</span>
+        </div>
+
+        <!-- Right: structured, severity-graded report -->
+        <div class="card card-right">
+          <div class="card-header">
+            <span class="job-id">#0417 &middot; Rooftop Unit 3</span>
+            <span class="status-chip">&#9679; Ready</span>
+          </div>
+          <hr class="hr" />
+
+          <div class="section-label">Findings (3)</div>
+
+          <div class="finding">
+            <div class="finding-row">
+              <span class="sev-badge sev-critical">&#9650; Critical</span>
+              <span class="cat-chip">safety</span>
+            </div>
+            <p class="finding-desc">Cracked primary heat exchanger cell found on inspection.</p>
+            <p class="evidence">&#10077;there&rsquo;s a crack in the heat exchanger, right where&#8230;&#10078;</p>
+          </div>
+
+          <div class="finding finding-compact">
+            <span class="sev-badge sev-major">&#9650; Major</span>
+            <span class="finding-desc">Inducer motor dry bearing noise</span>
+            <span class="cat-chip">mechanical</span>
+          </div>
+
+          <div class="finding finding-compact">
+            <span class="sev-badge sev-minor">&#9679; Minor</span>
+            <span class="finding-desc">Missing disconnect cover screw</span>
+            <span class="cat-chip">electrical</span>
+          </div>
+          <p class="disclosure">+2 more, minor severity</p>
+
+          <hr class="hr" style="margin: 16px 0;" />
+
+          <div class="action-row">
+            <span class="action-text"><span class="checkbox">&#9744;</span> Replace the cracked heat exchanger assembly</span>
+            <span class="due-chip">&#9201; Immediate</span>
+          </div>
+
+          <div class="card-footer">Every finding traces to a quoted line &mdash; nothing invented.</div>
+        </div>
+      </div>
+
+      <footer>
+        <p>AI FACTORY &mdash; NATIVE.BUILDER HACKATHON &middot; SPEECHMATICS &middot; FEATHERLESS AI</p>
+      </footer>
+
+    </div>
+  </div>
+
+  <script>
+    // Decorative waveform — two "spoken phrase" hills, peaks (>=140px) rendered
+    // in accent-strong to echo the evidence-quote grounding motif.
+    var heights = [
+      30,45,35,60,85,65,40,75,110,80,50,95,140,100,65,115,170,130,85,150,
+      190,150,100,160,200,155,105,165,180,140,95,150,160,120,75,130,140,100,60,110
+    ];
+    var el = document.getElementById('waveform');
+    heights.forEach(function (h) {
+      var bar = document.createElement('span');
+      bar.className = 'bar' + (h >= 140 ? ' peak' : '');
+      bar.style.height = h + 'px';
+      el.appendChild(bar);
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,552 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Voice-to-Ops — Pitch Deck</title>
+<style>
+  :root {
+    --color-bg: #F5F3EE;
+    --color-bg-inset: #EDEAE2;
+    --color-surface: #FFFFFF;
+    --color-border: #D8D3C7;
+    --color-border-strong: #1C1B19;
+
+    --color-ink: #1C1B19;
+    --color-ink-muted: #55524A;
+
+    --color-accent: #E8590C;
+    --color-accent-strong: #B54708;
+    --color-accent-tint: #FDEEE3;
+
+    --color-status-ready: #1E7A4C;
+    --color-danger: #B3261E;
+
+    --color-severity-critical-bg: #FDE7E4;
+    --color-severity-critical-text: #7A1B0D;
+    --color-severity-critical-border: #C4361B;
+
+    --color-severity-major-bg: #FDEEDB;
+    --color-severity-major-text: #7A3E05;
+    --color-severity-major-border: #C9700A;
+
+    --color-severity-minor-bg: #E7EEF3;
+    --color-severity-minor-text: #1F4A66;
+    --color-severity-minor-border: #4A7C99;
+
+    --font-display: "Archivo Expanded", "Barlow Condensed", system-ui, sans-serif;
+    --font-body: "Inter", system-ui, -apple-system, sans-serif;
+    --font-mono: "IBM Plex Mono", "JetBrains Mono", ui-monospace, monospace;
+
+    --shadow-card: 0 10px 28px rgba(28,27,25,.10), 0 2px 6px rgba(28,27,25,.06);
+    --radius-md: 4px;
+    --radius-pill: 999px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: var(--color-bg); font-family: var(--font-body); color: var(--color-ink); -webkit-font-smoothing: antialiased; }
+  body { width: 1920px; }
+
+  .slide {
+    display: none;
+    width: 1920px;
+    height: 1080px;
+    position: relative;
+    overflow: hidden;
+    background: var(--color-bg);
+  }
+  .slide.active { display: flex; }
+  .slide::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image: radial-gradient(var(--color-border) 1px, transparent 1.4px);
+    background-size: 26px 26px;
+    opacity: .5;
+    pointer-events: none;
+  }
+
+  .slide-inner {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    padding: 64px 96px 44px;
+  }
+
+  .slide-header { display: flex; justify-content: space-between; align-items: center; padding-bottom: 16px; border-bottom: 1px solid var(--color-border); }
+  .eyebrow { font-family: var(--font-mono); font-size: 15px; letter-spacing: 3px; text-transform: uppercase; color: var(--color-accent-strong); font-weight: 600; }
+  .slide-tag { font-family: var(--font-mono); font-size: 13px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--color-ink-muted); }
+
+  .slide-body { flex: 1; display: flex; flex-direction: column; padding-top: 44px; min-height: 0; }
+
+  .slide-footer { display: flex; justify-content: space-between; align-items: center; padding-top: 18px; border-top: 1px solid var(--color-border); }
+  .slide-footer span { font-family: var(--font-mono); font-size: 14px; letter-spacing: .5px; color: var(--color-ink-muted); }
+
+  .headline { font-family: var(--font-display); font-weight: 700; font-size: 68px; line-height: 1.05; letter-spacing: -1.5px; color: var(--color-ink); max-width: 1500px; }
+  .subhead { font-family: var(--font-body); font-weight: 500; font-size: 26px; line-height: 1.45; color: var(--color-ink-muted); margin-top: 20px; max-width: 1250px; }
+
+  /* ---- Title slide ---- */
+  .slide-title .slide-inner { justify-content: center; align-items: flex-start; padding: 0 120px; }
+  .mini-legend { display: flex; align-items: center; gap: 10px; margin-bottom: 40px; }
+  .tick { width: 40px; height: 8px; border-radius: 2px; }
+  .tick-critical { background: var(--color-severity-critical-border); }
+  .tick-major { background: var(--color-severity-major-border); }
+  .tick-minor { background: var(--color-severity-minor-border); }
+  .mini-legend-label { font-family: var(--font-mono); font-size: 14px; letter-spacing: .5px; color: var(--color-ink-muted); margin-left: 8px; }
+  .cover-title { font-family: var(--font-display); font-weight: 700; font-size: 132px; line-height: .92; letter-spacing: -3px; }
+  .cover-tagline { font-family: var(--font-body); font-weight: 500; font-size: 34px; color: var(--color-ink-muted); margin-top: 20px; }
+  .event-line { font-family: var(--font-mono); font-size: 17px; letter-spacing: 1px; color: var(--color-ink); margin-top: 56px; }
+  .stack-line { font-family: var(--font-mono); font-size: 15px; letter-spacing: 1px; color: var(--color-ink-muted); margin-top: 10px; }
+
+  /* ---- Flow rows (product workflow / pipeline) ---- */
+  .flow-row { display: flex; align-items: stretch; gap: 0; margin-top: 48px; }
+  .flow-step {
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-card);
+    padding: 28px 26px;
+    width: 340px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .flow-step .step-num { font-family: var(--font-mono); font-size: 13px; color: var(--color-accent-strong); letter-spacing: 1px; }
+  .flow-step .step-title { font-family: var(--font-display); font-weight: 700; font-size: 24px; color: var(--color-ink); }
+  .flow-step .step-desc { font-family: var(--font-body); font-size: 16px; color: var(--color-ink-muted); line-height: 1.4; }
+  .flow-arrow { display: flex; align-items: center; justify-content: center; width: 64px; font-size: 40px; color: var(--color-accent-strong); font-family: var(--font-display); font-weight: 700; flex-shrink: 0; }
+  /* Accent is reserved for primary-action / in-progress meaning (UX-SPEC §0) —
+     the "problem" slide's decay arrows stay ink-muted so the accent keeps
+     meaning something on the slides where it signals the product working. */
+  .flow-arrow.muted { color: var(--color-ink-muted); }
+
+  /* ---- Pipeline (slide 4) ---- */
+  .flow-step.edge {
+    background: var(--color-accent-tint);
+    border: 1px dashed var(--color-accent);
+  }
+  .flow-step.edge .step-num { color: var(--color-accent-strong); }
+  .edge-caption {
+    margin-top: 24px;
+    font-family: var(--font-mono);
+    font-size: 15px;
+    color: var(--color-ink-muted);
+  }
+  .edge-caption strong { color: var(--color-accent-strong); font-weight: 600; }
+
+  /* ---- Problem decay flow (slide 2) ---- */
+  .decay-step { background: var(--color-bg-inset); border: 1px dashed var(--color-border-strong); box-shadow: none; }
+  .decay-step .step-num { color: var(--color-ink-muted); }
+  .decay-step .step-title { color: var(--color-ink-muted); }
+  .decay-outcomes { margin-top: 40px; display: flex; flex-direction: column; gap: 10px; }
+  .decay-outcomes li { list-style: none; font-family: var(--font-body); font-size: 20px; color: var(--color-ink); display: flex; align-items: center; gap: 12px; }
+  .decay-outcomes .x { color: var(--color-danger); font-weight: 700; }
+
+  /* ---- Principle rows (slide 5) ---- */
+  .principle-row { display: flex; gap: 28px; align-items: flex-start; padding: 22px 0; border-bottom: 1px solid var(--color-border); }
+  .principle-row:first-child { border-top: 1px solid var(--color-border); }
+  .principle-num { font-family: var(--font-mono); font-size: 15px; color: var(--color-accent-strong); font-weight: 700; width: 40px; flex-shrink: 0; padding-top: 3px; }
+  .principle-title { font-family: var(--font-display); font-weight: 700; font-size: 24px; width: 380px; flex-shrink: 0; }
+  .principle-desc { font-family: var(--font-body); font-size: 18px; color: var(--color-ink-muted); line-height: 1.5; flex: 1; }
+  .quote-callout { margin-top: 28px; font-family: var(--font-mono); font-style: italic; font-size: 19px; color: var(--color-ink-muted); border-left: 3px solid var(--color-accent); padding-left: 20px; }
+
+  /* ---- Demo beats (slide 6) ---- */
+  .beat-row { display: flex; align-items: center; gap: 24px; padding: 18px 0; border-bottom: 1px solid var(--color-border); }
+  .beat-row:first-child { border-top: 1px solid var(--color-border); }
+  .beat-time { font-family: var(--font-mono); font-size: 17px; color: var(--color-accent-strong); font-weight: 700; width: 150px; flex-shrink: 0; }
+  .beat-name { font-family: var(--font-body); font-weight: 600; font-size: 19px; width: 340px; flex-shrink: 0; }
+  .beat-desc { font-family: var(--font-body); font-size: 17px; color: var(--color-ink-muted); flex: 1; }
+
+  /* ---- Criteria table (slide 7) ---- */
+  .criteria-row { display: flex; gap: 32px; padding: 20px 0; border-bottom: 1px solid var(--color-border); align-items: flex-start; }
+  .criteria-row:first-child { border-top: 1px solid var(--color-border); }
+  .criteria-name { font-family: var(--font-display); font-weight: 700; font-size: 20px; width: 300px; flex-shrink: 0; color: var(--color-accent-strong); }
+  .criteria-desc { font-family: var(--font-body); font-size: 17px; color: var(--color-ink); line-height: 1.5; flex: 1; }
+
+  /* ---- Built with (slide 8) ---- */
+  .built-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 40px; }
+  .built-card { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md); box-shadow: var(--shadow-card); padding: 22px 26px; }
+  .built-card .b-name { font-family: var(--font-mono); font-weight: 700; font-size: 17px; color: var(--color-ink); }
+  .built-card .b-role { font-family: var(--font-body); font-size: 15px; color: var(--color-ink-muted); margin-top: 6px; line-height: 1.4; }
+  .todo-tag { display: inline-block; margin-top: 44px; font-family: var(--font-mono); font-size: 15px; color: var(--color-ink-muted); border: 1px dashed var(--color-ink-muted); border-radius: var(--radius-pill); padding: 8px 18px; }
+
+  /* ---- Closing (slide 9) ---- */
+  .slide-closing .slide-body { justify-content: center; }
+  .closing-sub { font-family: var(--font-body); font-size: 22px; color: var(--color-ink-muted); margin-top: 24px; max-width: 1300px; line-height: 1.5; }
+  .closing-meta { margin-top: 52px; font-family: var(--font-mono); font-size: 16px; letter-spacing: .5px; color: var(--color-ink); }
+  .closing-meta + .closing-meta { margin-top: 10px; color: var(--color-ink-muted); }
+
+  /* ---- Nav hint (screen-only) ---- */
+  .nav-hint {
+    position: fixed;
+    bottom: 20px;
+    right: 28px;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    color: var(--color-ink-muted);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-pill);
+    padding: 8px 16px;
+    z-index: 10;
+  }
+
+  @media print {
+    body { width: auto; }
+    .slide { display: flex !important; page-break-after: always; }
+    .nav-hint { display: none; }
+  }
+  @page { size: 1920px 1080px; margin: 0; }
+</style>
+</head>
+<body>
+
+<!-- ============================================================
+     Slide 1 — Title
+     Presenter notes: Title card only. This is a deck-only slide —
+     the demo video (DEMO-SCRIPT.md) opens cold on the dashboard,
+     not on a title screen. Hold 2-3s, say product name + tagline.
+============================================================ -->
+<section class="slide active slide-title" data-index="1">
+  <div class="slide-inner">
+    <div class="mini-legend">
+      <span class="tick tick-critical"></span>
+      <span class="tick tick-major"></span>
+      <span class="tick tick-minor"></span>
+      <span class="mini-legend-label">Findings, graded by severity &mdash; never invented</span>
+    </div>
+    <h1 class="cover-title">Voice&#8209;to&#8209;Ops</h1>
+    <p class="cover-tagline">Field reports that write themselves.</p>
+    <p class="event-line">AI Factory &mdash; Native.builder Hackathon &middot; lablab.ai &times; NativelyAI &middot; Aug 3&ndash;10, 2026</p>
+    <p class="stack-line">Speechmatics &middot; Featherless AI &middot; Supabase Edge Functions &middot; native.builder</p>
+  </div>
+</section>
+
+<!-- ============================================================
+     Slide 2 — Problem
+     Source: SUBMISSION-COPY.md §1, BRIEF.md §2. Anchor the roof /
+     gloves imagery — this is the "30 seconds" story.
+============================================================ -->
+<section class="slide" data-index="2">
+  <div class="slide-inner">
+    <div class="slide-header">
+      <span class="eyebrow">The Problem</span>
+      <span class="slide-tag">02 &middot; Voice-to-Ops</span>
+    </div>
+    <div class="slide-body">
+      <h2 class="headline">The information that matters lasts about thirty seconds.</h2>
+      <p class="subhead">A technician finds a cracked heat exchanger, a blocked drain line, a worn belt &mdash; on a roof, in gloves &mdash; and says it out loud once. Structured intake forms lose to how people actually communicate on a jobsite; a voice memo that just sits on a phone doesn&rsquo;t get anyone dispatched.</p>
+      <div class="flow-row" id="decay-flow"></div>
+      <ul class="decay-outcomes">
+        <li><span class="x">&times;</span> Lost detail between the roof and the report</li>
+        <li><span class="x">&times;</span> Delayed dispatch &mdash; the customer waits on a typed-up memory</li>
+        <li><span class="x">&times;</span> No record anyone can audit later</li>
+      </ul>
+    </div>
+    <div class="slide-footer"><span>AI Factory &mdash; Native.builder Hackathon</span><span>02 / 09</span></div>
+  </div>
+</section>
+
+<!-- ============================================================
+     Slide 3 — The product: 4-screen workflow
+     Source: design/UX-SPEC.md §1 (IA table). Four screens, flat
+     hierarchy, no nested navigation beyond one level.
+============================================================ -->
+<section class="slide" data-index="3">
+  <div class="slide-inner">
+    <div class="slide-header">
+      <span class="eyebrow">The Product</span>
+      <span class="slide-tag">03 &middot; Voice-to-Ops</span>
+    </div>
+    <div class="slide-body">
+      <h2 class="headline">One dictation. Four screens. A closed loop.</h2>
+      <p class="subhead">Flat information architecture &mdash; no nested navigation, no login, no settings screen. Every field the report schema defines gets a screen.</p>
+      <div class="flow-row" id="screens-flow"></div>
+    </div>
+    <div class="slide-footer"><span>AI Factory &mdash; Native.builder Hackathon</span><span>03 / 09</span></div>
+  </div>
+</section>
+
+<!-- ============================================================
+     Slide 4 — How it works: pipeline
+     Source: INTEGRATIONS.md / SUBMISSION-COPY.md §3-4. Emphasize:
+     client-only app, both provider keys held server-side in
+     Supabase Edge Functions, which also sets CORS.
+============================================================ -->
+<section class="slide" data-index="4">
+  <div class="slide-inner">
+    <div class="slide-header">
+      <span class="eyebrow">How It Works</span>
+      <span class="slide-tag">04 &middot; Voice-to-Ops</span>
+    </div>
+    <div class="slide-body">
+      <h2 class="headline">Two AI providers, one report &mdash; keys never touch the browser.</h2>
+      <p class="subhead">native.builder&rsquo;s generated app is client-only, so both provider calls route through Supabase Edge Functions, which hold the keys server-side and set the CORS policy.</p>
+      <div class="flow-row" id="pipeline-flow"></div>
+      <p class="edge-caption">&#9635; <strong>Dashed tint</strong> = call happens inside a Supabase Edge Function &mdash; the browser never holds a provider key.</p>
+    </div>
+    <div class="slide-footer"><span>AI Factory &mdash; Native.builder Hackathon</span><span>04 / 09</span></div>
+  </div>
+</section>
+
+<!-- ============================================================
+     Slide 5 — Designed for restraint
+     Source: hackathon/BRIEF.md §4 (Originality row); design/AI-QUALITY.md
+     §1 contract (ADR-0). Single most important slide for the
+     Originality criterion — do not rush it.
+============================================================ -->
+<section class="slide" data-index="5">
+  <div class="slide-inner">
+    <div class="slide-header">
+      <span class="eyebrow">The Differentiator</span>
+      <span class="slide-tag">05 &middot; Voice-to-Ops</span>
+    </div>
+    <div class="slide-body">
+      <h2 class="headline">Say only what was said.</h2>
+      <p class="subhead">An open-model structuring pipeline designed against this domain&rsquo;s failure modes &mdash; restraint is the feature, not a limitation.</p>
+      <div id="principles"></div>
+      <p class="quote-callout">&ldquo;A hypothetical isn&rsquo;t a finding, and another site isn&rsquo;t this report.&rdquo; &mdash; DEMO-SCRIPT.md, beat 3</p>
+    </div>
+    <div class="slide-footer"><span>AI Factory &mdash; Native.builder Hackathon</span><span>05 / 09</span></div>
+  </div>
+</section>
+
+<!-- ============================================================
+     Slide 6 — The demo beats
+     Source: hackathon/DEMO-SCRIPT.md timing summary table, verbatim.
+     Keep this slide in sync with the actual video cut once it exists.
+============================================================ -->
+<section class="slide" data-index="6">
+  <div class="slide-inner">
+    <div class="slide-header">
+      <span class="eyebrow">The Demo &mdash; 2:40</span>
+      <span class="slide-tag">06 &middot; Voice-to-Ops</span>
+    </div>
+    <div class="slide-body">
+      <h2 class="headline">What the video shows, beat by beat.</h2>
+      <p class="subhead">~20s of buffer under the 3:00 hard limit. Mirrors <span style="font-family:var(--font-mono)">hackathon/DEMO-SCRIPT.md</span> exactly.</p>
+      <div id="beats"></div>
+    </div>
+    <div class="slide-footer"><span>AI Factory &mdash; Native.builder Hackathon</span><span>06 / 09</span></div>
+  </div>
+</section>
+
+<!-- ============================================================
+     Slide 7 — Judging-criteria fit
+     Source: hackathon/BRIEF.md §4, condensed to one line per
+     criterion.
+============================================================ -->
+<section class="slide" data-index="7">
+  <div class="slide-inner">
+    <div class="slide-header">
+      <span class="eyebrow">Why This Wins</span>
+      <span class="slide-tag">07 &middot; Voice-to-Ops</span>
+    </div>
+    <div class="slide-body">
+      <h2 class="headline">Every judging criterion maps to a specific, demonstrable feature.</h2>
+      <div id="criteria"></div>
+    </div>
+    <div class="slide-footer"><span>AI Factory &mdash; Native.builder Hackathon</span><span>07 / 09</span></div>
+  </div>
+</section>
+
+<!-- ============================================================
+     Slide 8 — Built with
+     Source: SUBMISSION-COPY.md §3-4. Live URL and credit spend are
+     build-week facts — fill in from the actual Day 1-8 log, never
+     guessed.
+============================================================ -->
+<section class="slide" data-index="8">
+  <div class="slide-inner">
+    <div class="slide-header">
+      <span class="eyebrow">Built With</span>
+      <span class="slide-tag">08 &middot; Voice-to-Ops</span>
+    </div>
+    <div class="slide-body">
+      <h2 class="headline">native.builder, primarily &mdash; plus two partner APIs.</h2>
+      <p class="subhead">Built from scratch inside native.builder, Aug 3&ndash;10, 2026. This repository is pre-window preparation only &mdash; it is not the submitted entry.</p>
+      <div class="built-grid" id="built-with"></div>
+      <span class="todo-tag">[TODO: live URL &middot; agent list actually used &middot; credit spend &mdash; fill in from the Day 1&ndash;8 build log]</span>
+    </div>
+    <div class="slide-footer"><span>AI Factory &mdash; Native.builder Hackathon</span><span>08 / 09</span></div>
+  </div>
+</section>
+
+<!-- ============================================================
+     Slide 9 — Closing
+     Source: hackathon/BRIEF.md §2 (target user), §7 (eligibility
+     statement, paraphrased). Team/credit line is a build-week TODO.
+============================================================ -->
+<section class="slide slide-closing" data-index="9">
+  <div class="slide-inner">
+    <div class="slide-header">
+      <span class="eyebrow">Close</span>
+      <span class="slide-tag">09 &middot; Voice-to-Ops</span>
+    </div>
+    <div class="slide-body">
+      <h2 class="headline">Dispatch-ready reports, in the time it takes to say them.</h2>
+      <p class="closing-sub">Built for field service technicians and inspectors who lose information because forms lose to dictation on a jobsite &mdash; demoed with an HVAC inspector; the schema and workflow generalize to any field-service or inspection domain.</p>
+      <p class="closing-meta">AI Factory &mdash; Native.builder Hackathon &middot; lablab.ai &times; NativelyAI &middot; Aug 3&ndash;10, 2026</p>
+      <p class="closing-meta">[TODO: team name / credits]</p>
+    </div>
+    <div class="slide-footer"><span>AI Factory &mdash; Native.builder Hackathon</span><span>09 / 09</span></div>
+  </div>
+</section>
+
+<div class="nav-hint">&larr; &rarr; navigate &middot; Home / End jump</div>
+
+<script>
+  // ---- Data for repeated slide structures (kept out of markup, DRY) ----
+
+  var DECAY = [
+    { num: "01", title: "Said once", desc: "Spoken on the roof, standing in the finding." },
+    { num: "02", title: "Remembered", desc: "Carried back to the van, already fading." },
+    { num: "03", title: "Retyped, later", desc: "Typed into a form at the office, from memory." }
+  ];
+
+  var SCREENS = [
+    { num: "01", title: "Dashboard", desc: "Jobs, open-action count, one click in." },
+    { num: "02", title: "Capture", desc: "Upload or record, pipeline runs live on screen." },
+    { num: "03", title: "Job Detail", desc: "Findings, actions, materials, unclear — every field." },
+    { num: "04", title: "Email Draft", desc: "One click, template-rendered, copy to send." }
+  ];
+
+  var PIPELINE = [
+    { num: "VOICE", title: "Dictation", desc: "Recorded or uploaded on site." },
+    { num: "STT", title: "Speechmatics", desc: "Batch transcription — submit, poll, fetch.", edge: true },
+    { num: "LLM", title: "Featherless / Llama-3.3-70B", desc: "Schema-constrained structuring, validated.", edge: true },
+    { num: "OUT", title: "Validated report", desc: "Findings, actions, materials, unclear[]." }
+  ];
+
+  var PRINCIPLES = [
+    { n: "01", title: "Evidence quotes", desc: "Every finding carries a required, verbatim quote from the transcript — the visible proof it is grounded in what was actually said." },
+    { n: "02", title: "unclear[]", desc: "An explicit “not determined on this visit” list instead of padding — present on every report, even a full one." },
+    { n: "03", title: "No invented fields", desc: "No owner, no absolute due date. Severity is a three-value enum mapped to real dispatch behavior, not a guessed date the dictation never supported." }
+  ];
+
+  var BEATS = [
+    { time: "0:00–0:15", name: "Hook — the problem", desc: "Cold open on the seeded dashboard. “A technician turns dictation into a dispatch-ready report in under a minute.”" },
+    { time: "0:15–1:55", name: "Full workflow", desc: "Capture → pipeline (the money shot) → structured report with evidence quotes → follow-up email draft." },
+    { time: "1:55–2:25", name: "Hallucination-trap proof point", desc: "A hypothetical and a different job both get correctly excluded; the unclear[] list shows what couldn’t be determined." },
+    { time: "2:25–2:40", name: "Close", desc: "Return to the dashboard — target user, stack, native.builder callout." }
+  ];
+
+  var CRITERIA = [
+    { name: "Application of Technology", desc: "A real two-provider pipeline — Speechmatics batch STT, an open model on Featherless doing schema-constrained structuring with a validated contract and bounded retry — wired through a Supabase Edge Function proxy that solves key-exposure and CORS in one move." },
+    { name: "Presentation", desc: "A deliberate “work order, not dashboard” visual identity — warm paper, mono data typography, one safety-orange accent, severity as color + icon + word — with a fully-specified processing / empty / error / warning state set." },
+    { name: "Business Value", desc: "The dashboard’s open-action count and per-job severity turn a voice memo into dispatchable, auditable work in under a minute; the follow-up email closes the loop with zero extra typing." },
+    { name: "Originality", desc: "An open-model pipeline (not a proprietary frontier model) with an anti-hallucination schema built specifically against this domain’s failure modes — evidence spans, unclear[], and a three-value severity enum with no invented owner or date." }
+  ];
+
+  var BUILT_WITH = [
+    { name: "native.builder", role: "Product Architect + Builder-agent generation, builder.nativelyai.com" },
+    { name: "Speechmatics", role: "Batch speech-to-text — called server-side from a Supabase Edge Function (transcribe)" },
+    { name: "Featherless AI", role: "meta-llama/Llama-3.3-70B-Instruct (fallback Qwen/Qwen3-32B) — structuring, server-side" },
+    { name: "Supabase Edge Functions", role: "Holds both provider keys, sets CORS — the client-only app never sees a key" }
+  ];
+
+  function buildFlow(container, items, arrowChar) {
+    var el = document.getElementById(container);
+    var muted = container === 'decay-flow';
+    items.forEach(function (item, i) {
+      if (i > 0) {
+        var arrow = document.createElement('div');
+        arrow.className = 'flow-arrow' + (muted ? ' muted' : '');
+        arrow.textContent = arrowChar || '→';
+        el.appendChild(arrow);
+      }
+      var step = document.createElement('div');
+      step.className = 'flow-step' + (container === 'decay-flow' ? ' decay-step' : '') + (item.edge ? ' edge' : '');
+      step.innerHTML =
+        '<span class="step-num">' + item.num + '</span>' +
+        '<span class="step-title">' + item.title + '</span>' +
+        '<span class="step-desc">' + item.desc + '</span>';
+      el.appendChild(step);
+    });
+  }
+
+  function buildPrinciples() {
+    var el = document.getElementById('principles');
+    PRINCIPLES.forEach(function (p) {
+      var row = document.createElement('div');
+      row.className = 'principle-row';
+      row.innerHTML =
+        '<span class="principle-num">' + p.n + '</span>' +
+        '<span class="principle-title">' + p.title + '</span>' +
+        '<span class="principle-desc">' + p.desc + '</span>';
+      el.appendChild(row);
+    });
+  }
+
+  function buildBeats() {
+    var el = document.getElementById('beats');
+    BEATS.forEach(function (b) {
+      var row = document.createElement('div');
+      row.className = 'beat-row';
+      row.innerHTML =
+        '<span class="beat-time">' + b.time + '</span>' +
+        '<span class="beat-name">' + b.name + '</span>' +
+        '<span class="beat-desc">' + b.desc + '</span>';
+      el.appendChild(row);
+    });
+  }
+
+  function buildCriteria() {
+    var el = document.getElementById('criteria');
+    CRITERIA.forEach(function (c) {
+      var row = document.createElement('div');
+      row.className = 'criteria-row';
+      row.innerHTML =
+        '<span class="criteria-name">' + c.name + '</span>' +
+        '<span class="criteria-desc">' + c.desc + '</span>';
+      el.appendChild(row);
+    });
+  }
+
+  function buildBuiltWith() {
+    var el = document.getElementById('built-with');
+    BUILT_WITH.forEach(function (b) {
+      var card = document.createElement('div');
+      card.className = 'built-card';
+      card.innerHTML =
+        '<div class="b-name">' + b.name + '</div>' +
+        '<div class="b-role">' + b.role + '</div>';
+      el.appendChild(card);
+    });
+  }
+
+  buildFlow('decay-flow', DECAY);
+  buildFlow('screens-flow', SCREENS);
+  buildFlow('pipeline-flow', PIPELINE);
+  buildPrinciples();
+  buildBeats();
+  buildCriteria();
+  buildBuiltWith();
+
+  // ---- Slide navigation: keyboard + ?slide=N for the render script ----
+  (function () {
+    var slides = Array.prototype.slice.call(document.querySelectorAll('.slide'));
+    var params = new URLSearchParams(location.search);
+    var requested = parseInt(params.get('slide'), 10);
+    var current = (!isNaN(requested) && requested >= 1 && requested <= slides.length) ? requested - 1 : 0;
+
+    function show(i) {
+      current = Math.max(0, Math.min(slides.length - 1, i));
+      slides.forEach(function (s, idx) { s.classList.toggle('active', idx === current); });
+    }
+
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') { show(current + 1); e.preventDefault(); }
+      else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { show(current - 1); e.preventDefault(); }
+      else if (e.key === 'Home') { show(0); }
+      else if (e.key === 'End') { show(slides.length - 1); }
+    });
+
+    show(current);
+    window.__slideCount = slides.length;
+  })();
+</script>
+</body>
+</html>
